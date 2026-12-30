@@ -34,7 +34,7 @@ pub struct Things {
 
 pub struct Bounce {
     space: Space
-    tree: daylight.Tree
+    tree: Tree
     patches: Vec<Patch>
     /// What each patch and then each direction of each point in the air saw.
     seen: Vec<u32>
@@ -106,7 +106,7 @@ pub fn Bounce.new(s: Space, things: view Things, walls: math.Vec3, floor: math.V
         }
     }
     // Triangles that are close and face the same way share a patch.
-    let tris: Vec<daylight.Tri> = []
+    let tris: Vec<Tri> = []
     let belongs: Vec<u32> = []
     let nx = (s.wide / LUMP).to_u32() + 2u32
     let ny = (s.high / LUMP).to_u32() + 2u32
@@ -118,7 +118,7 @@ pub fn Bounce.new(s: Space, things: view Things, walls: math.Vec3, floor: math.V
         let a = things.pos[things.idx[t * 3u64].to_u64()]
         let ab = things.pos[things.idx[t * 3u64 + 1u64].to_u64()].sub(a)
         let ac = things.pos[things.idx[t * 3u64 + 2u64].to_u64()].sub(a)
-        tris.push(daylight.Tri { a: a, ab: ab, ac: ac, id: t.to_u32() })
+        tris.push(Tri { a: a, ab: ab, ac: ac, id: t.to_u32() })
         let n = ab.cross(ac)
         let size = n.length()
         let m = a.add(ab.add(ac).scale(1.0f32 / 3.0f32))
@@ -143,7 +143,7 @@ pub fn Bounce.new(s: Space, things: view Things, walls: math.Vec3, floor: math.V
         let n = patches[l].facing.normalize_or_zero()
         patches[l] = Patch { at: patches[l].at.scale(w).add(n.scale(0.03f32)), facing: n, ink: patches[l].ink.scale(w) }
     }
-    let tree = daylight.Tree.new(tris)
+    let tree = Tree.new(tris)
     let seen: Vec<u32> = []
     for i in 0..patches.len() {
         for k in 0..LOOKS { seen.push(see(s, tree, belongs, patches[i].at, look(patches[i].facing, k, LOOKS, i.to_u32()))) }
@@ -163,10 +163,10 @@ pub fn Bounce.new(s: Space, things: view Things, walls: math.Vec3, floor: math.V
     Bounce { space: s, tree: tree, patches: patches, seen: seen, direct: Vec.filled(n, math.Vec3.ZERO), arrives: Vec.filled(n, math.Vec3.ZERO), air: Vec.filled(cells, math.Vec3.ZERO), sends: Vec.filled(n + 1u64, math.Vec3.ZERO) }
 }
 
-priv fn see(s: Space, tree: view daylight.Tree, belongs: [u32], o: math.Vec3, d: math.Vec3) -> u32 {
+priv fn see(s: Space, tree: view Tree, belongs: [u32], o: math.Vec3, d: math.Vec3) -> u32 {
     let (far, patch) = s.wall(o, d)
     let hit = tree.find(o, d, false)
-    if hit.id != daylight.NOTHING && hit.far < far { return if hit.behind { DARK } else { belongs[hit.id.to_u64()] } }
+    if hit.id != NOTHING && hit.far < far { return if hit.behind { DARK } else { belongs[hit.id.to_u64()] } }
     patch
 }
 
@@ -175,7 +175,7 @@ pub fn Bounce.openness(b: view Bounce, p: math.Vec3, facing: math.Vec3, seed: u3
     let open: f32 = 0.0f32
     for k in 0..16u32 {
         let hit = b.tree.find(p, look(facing, k, 16u32, seed), false)
-        open = open + (if hit.id == daylight.NOTHING { 1.0f32 } else { std.f32.min(hit.far / 0.5f32, 1.0f32) })
+        open = open + (if hit.id == NOTHING { 1.0f32 } else { std.f32.min(hit.far / 0.5f32, 1.0f32) })
     }
     open / 16.0f32
 }
@@ -227,7 +227,7 @@ pub fn Bounce.shine(mut b: Bounce, screen: view Screen, field: [f32], to_sun: ma
         if x1 <= x0 || y1 <= y0 { continue }
         let sum = sums[y1 * (w + 1u64) + x1] - sums[y0 * (w + 1u64) + x1] - sums[y1 * (w + 1u64) + x0] + sums[y0 * (w + 1u64) + x0]
         if sum <= 0.0f32 { continue }
-        if b.tree.find(p.at, to_sun, true).id != daylight.NOTHING { continue }
+        if b.tree.find(p.at, to_sun, true).id != NOTHING { continue }
         b.direct[i] = sun.scale(slope * part * sum / ((c1 - c0 + 1.0f32) * (r1 - r0 + 1.0f32)))
     }
 }

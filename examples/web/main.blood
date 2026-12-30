@@ -38,14 +38,14 @@ priv fn keep_paint(mut r: room.Show) needs { fletch_2d.Draw, fletch_web.FrameCon
 }
 
 /// The room of the page. The window is in the west wall of the plan, whichever way that looks in the real world.
-priv fn room_with(wide: f32, high: f32, sill: f32, away: f32) -> room.Plan {
+priv fn room_with(wide: f32, high: f32, sill: f32, away: f32, is_turned: bool) -> room.Plan {
     let deep: f32 = std.f32.max(wide + 2.4f32, 5.2f32)
     let p = room.Plan { wide: away, deep: deep, high: std.f32.max(sill + high + 0.3f32, 2.8f32), openings: [], things: [], is_screen: true, walls: 0xEDE6DAu32, floor: 0x9C7048u32, frames: 0x4A3A2Cu32 }
     p.openings.push(room.Opening.window(.West, (deep - wide) * 0.5f32, wide, sill, high))
     // Everything keeps out of the way between the window and the wall behind the room.
     let chair = room.Thing.new(.Armchair, away - 0.85f32, deep - 0.75f32, 215.0f32)
-    chair.main = 0xA4553Au32
-    chair.accent = 0xB9694Au32
+    chair.main = 0x8C6A4Au32
+    chair.accent = 0xA07C58u32
     let rug = room.Thing.new(.Rug, away * 0.5f32, deep * 0.5f32, 90.0f32)
     rug.wide = std.f32.min(deep * 0.62f32, 3.4f32)
     rug.deep = away * 0.5f32
@@ -55,25 +55,31 @@ priv fn room_with(wide: f32, high: f32, sill: f32, away: f32) -> room.Plan {
     let vase = room.Thing.new(.Vase, away - 1.75f32, deep - 0.55f32, 0.0f32)
     vase.y = table.high
     vase.main = 0xD8CFC0u32
-    let plant = room.Thing.new(.Plant, away - 0.45f32, 0.45f32, 0.0f32)
+    let plant = room.Thing.new(.Plant, 0.42f32, 0.42f32, 0.0f32)
     p.things.push(rug)
     p.things.push(chair)
     p.things.push(table)
     p.things.push(vase)
     p.things.push(plant)
+    if is_turned {
+        for i in 0..p.things.len() {
+            p.things[i].z = deep - p.things[i].z
+            p.things[i].turn = 180.0f32 - p.things[i].turn
+        }
+    }
     p
 }
 
 /// Builds the room with an empty window. `numbers` are the width, height and sill of the window and how far away the wall
-/// behind the room is, in metres. Returns 0 if that failed, and otherwise what all others want as `held`.
+/// behind the room is, in metres, and 1 to put the furniture on the other side. Returns 0 if that failed, and otherwise what all others want as `held`.
 @export("sunreel_open")
 pub fn sunreel_open(w: u32, h: u32, texture: u32, numbers: [f32]) -> u64 {
-    if w < 4u32 || h < 4u32 || w > 4096u32 || h > 4096u32 || texture < 64u32 || texture > 2048u32 || numbers.len() != 4u64 { return 0u64 }
+    if w < 4u32 || h < 4u32 || w > 4096u32 || h > 4096u32 || texture < 64u32 || texture > 2048u32 || numbers.len() != 5u64 { return 0u64 }
     let canvas = fletch_web.WebGpuPassHandle.new(w, h)
     provide { fletch_web.GpuPassCanvasFromHandle(canvas) } {
         fletch_web.FrameControl.enable_gpu_meshes()
         try {
-            let r = room.Show.load(room_with(numbers[0], numbers[1], numbers[2], numbers[3]), w, h, 1u32, texture)?
+            let r = room.Show.load(room_with(numbers[0], numbers[1], numbers[2], numbers[3], numbers[4] > 0.5f32), w, h, 1u32, texture)?
             std.hot.box_new(move Held { canvas: canvas, show: r, kept: 0u32, latitude: 0.0, longitude: 0.0, facing: 0.0f32, moments: [], sun: sunreel.Sun { height: 0.0, azimuth: 0.0 }, change: 0.0f32, eye: 0.0f32 })
         } catch { _ => 0u64 }
     }
@@ -107,7 +113,8 @@ pub fn sunreel_design(held: u64, place: [f64], moments: [f64], pw: u32, ph: u32,
 }
 
 /// Numbers about the room and its screen: height and azimuth of the sun, change of the light, exposure, how many patches
-/// and looks, gap, slit, columns, rows, strips, 1 if slits lie flat. Then for each picture: surface (0 back, 1 floor,
+/// and looks, gap, slit, columns, rows, strips, 1 if slits lie flat,
+/// pitch, how many minutes the light of a slit needs for its own width. Then for each picture: surface (0 back, 1 floor,
 /// 2 left, 3 right), its middle and half of its width and height.
 @export("sunreel_facts")
 pub fn sunreel_facts(held: u64, mut out: [f32]) -> u32 {
@@ -127,6 +134,11 @@ pub fn sunreel_facts(held: u64, mut out: [f32]) -> u32 {
         v.push(s.rows.to_f32())
         v.push(s.strips.to_f32())
         v.push(if s.is_flat { 1.0f32 } else { 0.0f32 })
+        v.push(s.pitch)
+        // How far the light moves between the sheets in a minute, at the first picture.
+        let a = sunreel.shift(sunreel.sun_at(h.moments[0], h.latitude, h.longitude).seen_from(h.facing.to_f64()), s.is_flat).0
+        let b = sunreel.shift(sunreel.sun_at(h.moments[0] + 1.0 / 1440.0, h.latitude, h.longitude).seen_from(h.facing.to_f64()), s.is_flat).0
+        v.push(s.slit / std.f32.max(std.f32.abs(b - a) * s.gap, 1e-9f32))
         for k in 0..s.places.len() {
             let p = s.places[k]
             v.push(match p.on { .Back => 0.0f32, .Floor => 1.0f32, .Left => 2.0f32, .Right => 3.0f32 })
@@ -141,6 +153,74 @@ pub fn sunreel_facts(held: u64, mut out: [f32]) -> u32 {
     for i in 0..n { out[i] = v[i] }
     let _ = std.hot.try_box_put<Held>(held, move h)
     n.to_u32()
+}
+
+/// Looks through a day before anything is designed. Every `step` days from `from` on it writes how high the sun is, on
+/// which surface a picture of this `shape` (width by height) is best (-1 for none), and how good that is: half of its height,
+/// less if it is low on the wall or on the floor.
+@export("sunreel_day")
+pub fn sunreel_day(held: u64, place: [f64], from: f64, step: f64, shape: f32, mut out: [f32]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let n = out.len() / 3u64
+    if place.len() == 3u64 {
+        for i in 0..n {
+            let sun = sunreel.sun_at(from + step * i.to_f64(), place[0], place[1])
+            let to_sun = sun.seen_from(place[2])
+            out[i * 3u64] = sun.height.to_f32()
+            out[i * 3u64 + 1u64] = -1.0f32
+            out[i * 3u64 + 2u64] = 0.0f32
+            let sides: [sunreel.Surface; 4] = [.Back, .Floor, .Left, .Right]
+            let most: f32 = 0.0f32
+            for k in 0..4u64 {
+                if h.show.space.fit(to_sun, shape, sides[k]) is .Some(p) {
+                    // Best on a wall and at the height of the eyes.
+                    let score = p.half_h * (if k == 1u64 { 0.25f32 } else { 0.5f32 + 0.5f32 * std.f32.min(p.middle.y / 1.3f32, 1.0f32) })
+                    if score > most {
+                        most = score
+                        out[i * 3u64 + 1u64] = k.to_f32()
+                        out[i * 3u64 + 2u64] = score
+                    }
+                }
+            }
+        }
+    }
+    let _ = std.hot.try_box_put<Held>(held, move h)
+    n.to_u32()
+}
+
+/// Writes a sheet as a file into `out` if it fits, and returns how long it is. `which` is 0 for the outer sheet and 1
+/// for the inner one, `kind` is 0 for SVG and 1 for DXF.
+@export("sunreel_sheet")
+pub fn sunreel_sheet(held: u64, which: u32, kind: u32, mut out: [u8]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let bytes: Vec<u8> = []
+    if h.show.screen is .Some(s) {
+        let sheet = if which == 0u32 { s.outer() } else { s.inner_sheet() }
+        bytes = if kind == 1u32 { sheet.dxf() } else { sheet.svg(if which == 0u32 { "Sunreel, outer sheet" } else { "Sunreel, inner sheet" }) }
+    }
+    if bytes.len() <= out.len() { for i in 0..bytes.len() { out[i] = bytes[i] } }
+    let _ = std.hot.try_box_put<Held>(held, move h)
+    bytes.len().to_u32()
+}
+
+/// When a picture comes back `after` days later: writes how many minutes later, how many metres higher and what part of
+/// it. Returns 0 if it does not.
+@export("sunreel_again")
+pub fn sunreel_again(held: u64, which: u32, after: i32, mut out: [f32]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let answer: u32 = 0u32
+    if h.show.screen is .Some(s) {
+        if which.to_u64() < h.moments.len() && out.len() == 3u64 {
+            if s.again(which.to_u64(), h.moments[which.to_u64()], after, h.latitude, h.longitude, h.facing.to_f64()) is .Some(a) {
+                out[0] = a.later
+                out[1] = a.higher
+                out[2] = a.whole
+                answer = 1u32
+            }
+        }
+    }
+    let _ = std.hot.try_box_put<Held>(held, move h)
+    answer
 }
 
 /// Gives the picture another size. Returns 0 if that is not possible.

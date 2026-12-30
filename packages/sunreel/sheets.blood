@@ -2,7 +2,8 @@ namespace sunreel
 
 // The two sheets as something to cut or print.
 
-/// A hole, in millimetres from the lower left corner of the sheet as seen from inside the room.
+/// A hole, in millimetres from the lower left corner of the sheet as seen from outside, looking into
+/// the room.
 @derive(Copy)
 pub struct Cut {
     pub x0: f32
@@ -31,7 +32,7 @@ priv fn Screen.cut(s: view Screen, u0: f32, u1: f32, v0: f32, v1: f32) -> Cut {
     if s.is_flat { Cut { x0: v0, x1: v1, y0: u0, y1: u1 } } else { Cut { x0: u0, x1: u1, y0: v0, y1: v1 } }
 }
 
-/// The outer sheet with its slits. It has some more of them at the sides, for light that comes in at an angle.
+/// The outer sheet with its slits.
 pub fn Screen.outer(s: view Screen) -> Sheet {
     let out = s.sheet()
     let across = if s.is_flat { out.high } else { out.wide }

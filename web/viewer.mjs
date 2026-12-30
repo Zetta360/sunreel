@@ -27,7 +27,7 @@ function makeLists(e) {
 }
 
 /// Days since noon of 1 January 2000 in UTC.
-export const daysOf = (date) => (date.getTime() - Date.UTC(2000, 0, 1, 12)) / 86400000;
+export const daysOf = (date) => (+date - Date.UTC(2000, 0, 1, 12)) / 86400000;
 
 /// Lends typed arrays to the program for one call.
 function lend(e, arrays, call) {
@@ -44,13 +44,14 @@ function lend(e, arrays, call) {
   }
 }
 
-/// Builds the room. `size` is the width, height and sill of the window and how far the opposite wall is away, in metres.
+/// Builds the room. `size` is the width, height and sill of the window and how far the opposite wall is away, in metres,
+/// and `turned` puts the furniture on the other side.
 /// `onLost` is called if the graphics chip gives up.
-export async function openRoom({ canvas, width, height, size, texture = 512, backend = "auto", onLost = () => {}, onError = console.error }) {
+export async function openRoom({ canvas, width, height, size, turned = false, texture = 512, backend = "auto", onLost = () => {}, onError = console.error }) {
   const e = await program();
   lists ??= makeLists(e);
   const { s, ext, cd, cw, cs, md, mv, mi, mc, vt, tmd, tmt, tc } = lists;
-  let held = lend(e, [Float32Array.from(size)], (a) => e.sunreel_open(width, height, texture, ...a));
+  let held = lend(e, [Float32Array.of(...size, turned ? 1 : 0)], (a) => e.sunreel_open(width, height, texture, ...a));
   if (!held) throw new Error("The room could not be built");
 
   let r;
@@ -81,8 +82,29 @@ export async function openRoom({ canvas, width, height, size, texture = 512, bac
         const n = e.sunreel_facts(held, ...a) >>> 0;
         const v = Array.from(new Float32Array(e.memory.buffer, at[0], n));
         const places = [];
-        for (let i = 12; i + 5 < n; i += 6) places.push({ on: ["back", "floor", "left", "right"][v[i]], x: v[i + 1], y: v[i + 2], z: v[i + 3], halfW: v[i + 4], halfH: v[i + 5] });
-        return { sunHeight: v[0], sunAzimuth: v[1], change: v[2], exposure: v[3], patches: v[4], looks: v[5], gap: v[6], slit: v[7], columns: v[8], rows: v[9], strips: v[10], flat: v[11] === 1, places };
+        for (let i = 14; i + 5 < n; i += 6) places.push({ on: ["back", "floor", "left", "right"][v[i]], x: v[i + 1], y: v[i + 2], z: v[i + 3], halfW: v[i + 4], halfH: v[i + 5] });
+        return { sunHeight: v[0], sunAzimuth: v[1], change: v[2], exposure: v[3], patches: v[4], looks: v[5], gap: v[6], slit: v[7], columns: v[8], rows: v[9], strips: v[10], flat: v[11] === 1, pitch: v[12], stay: v[13], places };
+      });
+    },
+    /// Every `step` minutes from the date `from` on: how high the sun is, where a picture is best and how good that is.
+    day({ latitude, longitude, facing, from, step, n, shape }) {
+      return lend(e, [Float64Array.of(latitude, longitude, facing), new Float32Array(n * 3)], (a, at) => {
+        e.sunreel_day(held, a[0], a[1], daysOf(from), step / 1440, shape, a[2], a[3]);
+        const v = new Float32Array(e.memory.buffer, at[1], n * 3);
+        return Array.from({ length: n }, (_, i) => ({ high: v[i * 3], on: ["back", "floor", "left", "right"][v[i * 3 + 1]], good: v[i * 3 + 2] }));
+      });
+    },
+    /// The file of a sheet: 0 is the outer and 1 the inner one. `kind` is 0 for SVG and 1 for DXF.
+    sheet(which, kind) {
+      const n = e.sunreel_sheet(held, which, kind, 16, 0) >>> 0;
+      return lend(e, [new Uint8Array(n)], (a, at) => { e.sunreel_sheet(held, which, kind, ...a); return new Uint8Array(e.memory.buffer, at[0], n).slice(); });
+    },
+    /// When picture `which` comes back `after` days later, or null.
+    again(which, after) {
+      return lend(e, [new Float32Array(3)], (a, at) => {
+        if (!e.sunreel_again(held, which, after, ...a)) return null;
+        const [later, higher, whole] = new Float32Array(e.memory.buffer, at[0], 3);
+        return { later, higher, whole };
       });
     },
     /// One picture of the room at `date`. The light bounces `passes` more times. With 0 nothing about it changes.

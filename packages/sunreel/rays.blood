@@ -1,4 +1,4 @@
-namespace daylight
+namespace sunreel
 
 // Finds what a ray hits. Triangles sit in a tree of boxes, so that most of them are never looked at.
 

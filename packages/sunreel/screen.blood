@@ -301,7 +301,8 @@ pub fn Space.screen(s: Space, moments: [Moment], pictures: view Pictures, wish: 
         }
         if apart < 0.35f32 / n { return .None }
     } else { apart = 0.2f32; gap = std.f32.min(wish.thick, 0.04f32) }
-    let slit = wish.pitch * std.f32.clamp(apart * 0.95f32, 0.02f32, 0.3f32)
+    // Narrower slits leave some time between the pictures for scattered light.
+    let slit = wish.pitch * std.f32.clamp(apart * (if wish.scatter && moments.len() > 1u64 { 0.34f32 } else { 0.95f32 }), 0.02f32, 0.3f32)
 
     let across = if is_flat { s.top - s.sill } else { s.to - s.from }
     let along = if is_flat { s.to - s.from } else { s.top - s.sill }

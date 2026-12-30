@@ -153,6 +153,17 @@ test "light in a closed white box adds up" {
     for i in 0..b.air.len() { assert std.f32.abs(b.air[i].x - 2.0f32 * 0.5f32) < 0.01f32 }
 }
 
+test "between two pictures there is neither" {
+    let p = some_pictures(2u32)
+    let m: Vec<Moment> = []
+    for k in 0..2u32 { m.push(Moment { to_sun: spring(15.0 + k.to_f64()), picture: k }) }
+    let .Some(s) = ROOM.screen(m, p, Wish { pitch: 0.016f32, row: 0.008f32, scatter: true, thin: 0.01f32, thick: 0.12f32 }) else { assert false; return }
+    for k in 0..2u32 {
+        assert likeness(s, p, k, s.places[k.to_u64()], m[k.to_u64()].to_sun) > 0.9f32
+        assert std.f32.abs(likeness(s, p, k, s.places[k.to_u64()], spring(15.5))) < 0.4f32
+    }
+}
+
 test "the same picture comes back on other days" {
     let p = some_pictures(3u32)
     let m: Vec<Moment> = []
@@ -171,4 +182,72 @@ test "a cutting file has its size and every hole" {
     let got = s.svg("a")
     assert got.len() == want.len()
     for i in 0..got.len() { assert got[i] == want.byte(i) }
+}
+
+test "the file shows the sheets from outside" {
+    // Light only in the left half of the picture, as someone in the room sees the wall behind it.
+    let p = Pictures { w: 60u32, h: 40u32, px: [] }
+    for _y in 0..40u32 { for x in 0..60u32 { p.px.push(if x < 30u32 { 255u8 } else { 0u8 }) } }
+    let to_sun = Sun { height: 20.0, azimuth: 270.0 }.seen_from(270.0)
+    let .Some(s) = ROOM.screen([Moment { to_sun: to_sun, picture: 0u32 }], p, Wish { pitch: 0.016f32, row: 0.008f32, scatter: false, thin: 0.01f32, thick: 0.12f32 }) else { assert false; return }
+    assert s.places[0].on == .Back
+    // Whoever looks in from outside looks the same way as someone who faces that wall, so left stays left.
+    let sheet = s.inner_sheet()
+    let middle = (s.places[0].middle.z - ROOM.from) * 1000.0f32
+    assert sheet.cuts.len() > 100u64
+    for i in 0..sheet.cuts.len() { assert sheet.cuts[i].x0 < middle + 20.0f32 }
+}
+
+test "the tree finds the same as trying every triangle" {
+    let tris: Vec<Tri> = []
+    for i in 0..400u32 {
+        let p = math.Vec3.new(chance(i * 9u32 + 1u32, 7u32), chance(i * 9u32 + 2u32, 7u32), chance(i * 9u32 + 3u32, 7u32))
+        let a = math.Vec3.new(chance(i * 9u32 + 4u32, 7u32) - 0.5f32, chance(i * 9u32 + 5u32, 7u32) - 0.5f32, chance(i * 9u32 + 6u32, 7u32) - 0.5f32).scale(0.3f32)
+        let b = math.Vec3.new(chance(i * 9u32 + 7u32, 7u32) - 0.5f32, chance(i * 9u32 + 8u32, 7u32) - 0.5f32, chance(i * 9u32 + 9u32, 7u32) - 0.5f32).scale(0.3f32)
+        tris.push(Tri { a: p, ab: a, ac: b, id: i })
+    }
+    let all = tris.clone()
+    let tree = Tree.new(move tris)
+    let hits: u32 = 0u32
+    for r in 0..600u32 {
+        let o = math.Vec3.new(chance(r + 50000u32, 7u32), chance(r + 60000u32, 7u32), chance(r + 70000u32, 7u32))
+        let d = look(math.Vec3.Y, r, 600u32, r)
+        let best = NOTHING
+        let far = FAR
+        for i in 0..all.len() {
+            // One triangle alone is a tree of one box.
+            let one: Vec<Tri> = [all[i]]
+            let h = Tree.new(move one).find(o, d, false)
+            if h.id != NOTHING && h.far < far { far = h.far; best = h.id }
+        }
+        assert tree.find(o, d, false).id == best
+        assert (tree.find(o, d, true).id == NOTHING) == (best == NOTHING)
+        if best != NOTHING { hits = hits + 1u32 }
+    }
+    assert hits > 200u32 && hits < 600u32
+}
+
+test "as much sunlight arrives as comes through the screen" {
+    let p = some_pictures(1u32)
+    let to_sun = spring(16.0)
+    let .Some(s) = ROOM.screen([Moment { to_sun: to_sun, picture: 0u32 }], p, Wish { pitch: 0.016f32, row: 0.008f32, scatter: false, thin: 0.01f32, thick: 0.12f32 }) else { assert false; return }
+    // Counted at the window with exact rays.
+    let through: f32 = 0.0f32
+    let n: u32 = 200000u32
+    for i in 0..n {
+        let y = ROOM.sill + chance(i, 1u32) * (ROOM.top - ROOM.sill)
+        let z = ROOM.from + chance(i, 2u32) * (ROOM.to - ROOM.from)
+        through = through + s.lets_through(y, z, to_sun)
+    }
+    let comes = through / n.to_f32() * (ROOM.top - ROOM.sill) * (ROOM.to - ROOM.from) * -to_sun.x
+    let nothing = Things { pos: [], idx: [], ink: [] }
+    let b = Bounce.new(ROOM, nothing, math.Vec3.splat(0.5f32), math.Vec3.splat(0.5f32))
+    let field: Vec<f32> = []
+    s.field(to_sun, mut field)
+    b.shine(s, field, to_sun, math.Vec3.ONE)
+    let arrives: f32 = 0.0f32
+    let texels = (FACE * FACE).to_f32()
+    let areas: [f32; 6] = [ROOM.wide * ROOM.deep, ROOM.wide * ROOM.deep, ROOM.wide * ROOM.high, ROOM.wide * ROOM.high, ROOM.deep * ROOM.high, ROOM.deep * ROOM.high]
+    for i in 0..(6u32 * FACE * FACE) { arrives = arrives + b.direct[i.to_u64()].y * areas[(i / (FACE * FACE)).to_u64()] / texels }
+    assert comes > 0.0f32 && std.f32.abs(arrives / comes - 1.0f32) < 0.12f32
 }

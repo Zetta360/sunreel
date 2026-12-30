@@ -199,7 +199,9 @@ fn shade_3d(wpos: vec3f, normal: vec3f, uv: vec2f, color: vec4f) -> vec4f {
     let c = cell_of(vec2f(wpos.z, wpos.y));
     let shift = params.grid.z / params.grid.x;
     let q = sample_aux_lod(0, vec2f((c.x + shift) / params.cells.x, c.y / params.cells.y), 0.0);
-    let own = air_light(wpos + n * 0.1, n) * 0.25 + params.sky.xyz * params.cells.w;
+    let line = abs(fract(c.x + 0.5) - 0.5) * 2.0;
+    let near = 1.0 - smoothstep(0.8, 3.2, length(eye - wpos));
+    let own = (air_light(wpos + n * 0.1, n) * 0.2 + params.sky.xyz * vec3f(1.0, 0.86, 0.68) * params.cells.w) * (1.0 - 0.35 * near * (1.0 - smoothstep(0.06, 0.16, line)));
     let cuts = params.sky.xyz * q.y * params.grid.w / params.grid.x + params.sun.xyz * q.z * params.scale.z * 0.012;
     return vec4f(own + cuts + haze, 1.0);
   }
@@ -399,7 +401,7 @@ pub fn Show.shine(mut s: Show, sun: sunreel.Sun, facing: f32, passes: u32) -> f3
     s.to_sun = sun.seen_from(facing.to_f64())
     s.sun = sun.strength()
     s.sky = sun.sky()
-    let window = s.sky.scale(s.paper)
+    let window = s.sky.mul(math.Vec3.new(1.0f32, 0.86f32, 0.68f32)).scale(s.paper)
     if s.screen is .Some(c) {
         if s.to_sun.x < -0.02f32 && s.to_sun.y > 0.0f32 { c.field(s.to_sun, mut s.field) } else {
             s.field.clear()
@@ -427,10 +429,11 @@ pub fn Show.shine(mut s: Show, sun: sunreel.Sun, facing: f32, passes: u32) -> f3
     for _k in 0..passes { change = s.bounce.pass(window) }
     let n = sunreel.FACE
     let faces = empty(n * 3u32, n * 4u32)
-    s.most_face = strongest(s.bounce.arrives, (n * n * 6u32).to_u64())
+    let calm = calmer(calmer(s.bounce.arrives))
+    s.most_face = strongest(calm, calm.len())
     for f in 0..6u32 {
         for y in 0..n {
-            for x in 0..n { put_light(mut faces, (f % 3u32) * n + x, (f / 3u32) * n + y, s.bounce.arrives[((f * n + y) * n + x).to_u64()], s.most_face) }
+            for x in 0..n { put_light(mut faces, (f % 3u32) * n + x, (f / 3u32) * n + y, calm[((f * n + y) * n + x).to_u64()], s.most_face) }
         }
     }
     let _ = fletch_2d.update_texture(s.face_map, faces)
@@ -450,6 +453,28 @@ pub fn Show.shine(mut s: Show, sun: sunreel.Sun, facing: f32, passes: u32) -> f3
     change
 }
 
+/// The light of the faces with some of each texel shared with its neighbours. Every texel looked in only so many
+/// directions, and without this that shows as clouds on the walls.
+priv fn calmer(from: [math.Vec3]) -> Vec<math.Vec3> {
+    let n = sunreel.FACE.to_u64()
+    let out: Vec<math.Vec3> = []
+    for f in 0..6u64 {
+        for y in 0..n {
+            for x in 0..n {
+                let row = (f * n + y) * n
+                let up = if y > 0u64 { row - n } else { row }
+                let low = if y + 1u64 < n { row + n } else { row }
+                let l = if x > 0u64 { x - 1u64 } else { x }
+                let r = if x + 1u64 < n { x + 1u64 } else { x }
+                let near = from[up + x].add(from[low + x]).add(from[row + l]).add(from[row + r]).scale(0.125f32)
+                let edge = from[up + l].add(from[up + r]).add(from[low + l]).add(from[low + r]).scale(0.0625f32)
+                out.push(from[row + x].scale(0.25f32).add(near).add(edge))
+            }
+        }
+    }
+    out
+}
+
 /// The average over 3 x 3 cells.
 priv fn smooth(from: [f32], w: u64, h: u64, mut out: Vec<f32>) {
     for y in 0..h {
@@ -463,10 +488,14 @@ priv fn smooth(from: [f32], w: u64, h: u64, mut out: Vec<f32>) {
     }
 }
 
-/// Like an eye that gets used to the dark, but only partly.
+/// Like an eye that gets used to the dark, but only partly, and is held back by a bright picture on the wall.
 pub fn Show.exposure(s: view Show) -> f32 {
     let (_, all) = s.bounce.mean()
-    std.f32.min(0.95f32 * std.f32.pow(std.f32.max(all, 1e-4f32), -0.62f32), 40.0f32)
+    let dark = std.f32.min(0.95f32 * std.f32.pow(std.f32.max(all, 1e-4f32), -0.62f32), 40.0f32)
+    let peak: f32 = 0.0f32
+    for i in 0..(sunreel.FACE * sunreel.FACE * 6u32).to_u64() { peak = std.f32.max(peak, s.bounce.direct[i].y) }
+    if peak < 1e-4f32 { return dark }
+    std.f32.min(dark, std.f32.sqrt(dark * 4.2f32 / peak))
 }
 
 /// Draws the room. `haze` is how much of the light the air scatters on each metre.
