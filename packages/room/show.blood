@@ -118,7 +118,7 @@ fn sunlight(p: vec3f, turn: f32) -> f32 {
 fn beams(eye: vec3f, hit: vec3f, start: f32) -> f32 {
   if (params.ray.x > -0.02 || params.cells.x < 0.5 || params.ray.w <= 0.0) { return 0.0; }
   let way = hit - eye;
-  let long = length(way);
+  let reach = length(way);
   let a = window_of(eye);
   let b = window_of(hit) - a;
   var t0 = 0.0;
@@ -143,9 +143,9 @@ fn beams(eye: vec3f, hit: vec3f, start: f32) -> f32 {
   }
   // Dust sends most of the light on, a little to the side and least of all back.
   let g = 0.35;
-  let toward = dot(way / long, params.ray.xyz);
+  let toward = dot(way / reach, params.ray.xyz);
   let phase = (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * toward, 1.5));
-  return sum / 40.0 * (t1 - t0) * long * phase * params.ray.w * params.scale.z * params.grid.w / params.grid.x;
+  return sum / 40.0 * (t1 - t0) * reach * phase * params.ray.w * params.scale.z * params.grid.w / params.grid.x;
 }
 
 fn face_light(at: vec3f) -> vec3f {
