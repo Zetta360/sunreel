@@ -10,6 +10,7 @@ h1 { font-size: 34px; line-height: 1; }
 header p { margin: 8px 0 0; color: var(--dim); max-width: 300px; }
 #maker, #day, [popover] { background: var(--glass); backdrop-filter: blur(18px) saturate(1.2); border: 1px solid var(--line); border-radius: 16px; }
 #maker { position: fixed; left: 24px; top: 124px; width: 292px; padding: 14px; display: grid; gap: 12px; }
+a { color: var(--sun); }
 [hidden] { display: none !important; }
 .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px; background: #0006; border-radius: 10px; }
 .tabs input { position: absolute; opacity: 0; }

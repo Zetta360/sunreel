@@ -7,8 +7,10 @@ At 11:20 the sun writes HELLO on the wall behind the room, an hour later SUN, an
 light, as under a tree. There is no projector and no power. The page shows it live in a room, with beams in the air and
 light that bounces off walls and floor, and gives you both sheets as files for a cutter or a printer.
 
-![The sun writes HELLO on a wall](docs/hello.jpg)
-![A bird of sunlight](docs/bird.jpg)
+**[Try it in the browser](https://zetta360.github.io/sunreel/)**
+
+![The sun writes HELLO on a wall, simulated](docs/hello.jpg)
+![A bird of sunlight, simulated](docs/bird.jpg)
 
 Written in [Blood](https://github.com/anomalyco/blood) with the engine [Fletch](https://github.com/jonathanperis/fletch).
 

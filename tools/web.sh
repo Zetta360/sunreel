@@ -10,7 +10,7 @@ mkdir -p "$out"
 # Fletch's part of the page comes with its package.
 bridges=("$root"/.blood/pkgs/*/web/bridge.mjs)
 [ ${#bridges[@]} = 1 ] || { echo "More than one Fletch in .blood. Delete .blood and try again." >&2; exit 1; }
-cp "$(dirname "${bridges[0]}")"/{bridge,webgl2,wgsl}.mjs "$root"/web/* "$out/"
+cp "$(dirname "${bridges[0]}")"/{bridge,webgl2,wgsl}.mjs "$root"/web/* "$root/docs/preview.jpg" "$out/"
 # Parts of Blood and Fletch are in the page, and their licences ask for these notices.
 { echo "Sunreel"; echo; cat "$root/LICENSE"
   printf '\n\n==== Fletch ====\n\n'; cat "$root/licences/fletch.txt"

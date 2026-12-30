@@ -5,7 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sunreel: tell the sun what to draw</title>
 <meta name="description" content="Write a word or draw a film. Sunreel works out a window screen that makes the real sun show it on your wall, at the hour you choose.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sunreel: tell the sun what to draw">
+<meta property="og:description" content="A window screen that makes the real sun write on your wall, at the hour you choose.">
+<meta property="og:url" content="https://zetta360.github.io/sunreel/">
+<meta property="og:image" content="https://zetta360.github.io/sunreel/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A bird of sunlight on the wall of a room, simulated">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#14100c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324190f'/%3E%3Cg fill='%23ffcf8a'%3E%3Ccircle cx='16' cy='16' r='6'/%3E%3Cpath d='M15 3h2v5h-2zM15 24h2v5h-2zM3 15h5v2H3zM24 15h5v2h-5z'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="stylesheet" href="page.css">
 <link rel="modulepreload" href="viewer.mjs">
 <script type="module" src="page.mjs"></script>
@@ -58,6 +68,7 @@ SUN</textarea>
   <div class="two"><label>Width, m <input id="wide" type="number" min="0.6" max="4" step="0.1" value="2.8"></label><label>Height, m <input id="high" type="number" min="0.6" max="3" step="0.1" value="2.2"></label></div>
   <div class="two"><label>From floor, m <input id="sill" type="number" min="0.1" max="1.5" step="0.1" value="0.4"></label><label>To the wall, m <input id="away" type="number" min="2" max="8" step="0.1" value="3.8"></label></div>
   <label>Dust in the air <input id="haze" type="range" min="0" max="0.25" step="0.01" value="0.08"></label>
+  <p class="hint">Simulated, in <a href="https://github.com/anomalyco/blood">Blood</a> with <a href="https://github.com/jonathanperis/fletch">Fletch</a>. <a href="https://github.com/Zetta360/sunreel">Source code</a>, <a href="licences.txt">licences</a>.</p>
 </div>
 
 <p id="note" role="status">Setting up the room…</p>
