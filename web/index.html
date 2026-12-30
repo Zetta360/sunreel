@@ -35,7 +35,7 @@ SUN</textarea>
     <div id="frames" class="frames"></div>
     <div class="row"><button id="add" type="button">Add picture</button><button id="wipe" type="button">Clear</button><button id="drop" type="button">Remove</button><label class="file button">Load<input id="file" type="file" accept="image/*"></label></div>
   </div>
-  <div data-for="clock" hidden><p class="hint">The sun writes the time on your wall, a new one every ten minutes.</p></div>
+  <div data-for="clock" hidden><p class="hint">The sun writes the time on your wall, a new one every ten minutes. <span id="span"></span></p></div>
   <div data-for="bird" hidden><p class="hint">A bird that beats its wings once every half hour. Play the day to see it fly.</p></div>
   <button id="where" type="button" class="where" popovertarget="place"></button>
   <button id="build" type="button" class="main">Get the two sheets</button>
@@ -80,6 +80,7 @@ SUN</textarea>
   </ol>
   <h3>On other days</h3>
   <table><thead><tr><th>Later</th><th>Time</th><th>Height on the wall</th><th>Seen</th></tr></thead><tbody id="again"></tbody></table>
+  <p id="back"></p>
   <h3>What is certain</h3>
   <p>For testing, exact light rays were shot through the cuts of such files, with the true size of the sun in the sky, and the pictures came out. The calculation counts neither the thickness of the sheets nor the slight bending of light at narrow slits, and nobody has built a full-size window yet. Try a small piece first.</p>
 </dialog>

@@ -8,7 +8,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 const start = byZone();
 /// Everything that makes a design. The link holds it too.
 const wish = { kind: "words", text: "HELLO\nSUN", lat: start.latitude, lon: start.longitude, zone: start.zone, date: today(), facing: start.latitude > 0 ? 180 : 0, first: null, wide: 2.8, high: 2.2, sill: 0.4, away: 3.8, drawings: null };
-let turned = false;
+let order = 0;
 let room = null, scene = null, light = null, time = 720, playing = 0, still = false;
 
 // ---------------------------------------------------------------- what the sun draws
@@ -49,20 +49,25 @@ function design() {
     const good = light.map((d, i) => ({ ...d, at: i * GRID })).filter((d) => d.on && d.on !== "floor");
     let run = [], best = [];
     for (const d of good) { run = run.length && run.at(-1).on === d.on && d.at - run.at(-1).at === GRID ? [...run, d] : [d]; if (run.length > best.length) best = run; }
-    const extra = Math.max(0, best.length - 18);
-    best = best.slice(Math.floor(extra / 2), best.length - Math.ceil(extra / 2));
-    if (!best.length) return fail();
-    first = best[0].at;
-    p = { ...words(best.map((d) => clock(d.at))), step: 10, pitch: 0.02 };
+    for (const most of [36, 28, 22, 16, 10]) {
+      const extra = Math.max(0, best.length - most), some = best.slice(Math.floor(extra / 2), best.length - Math.ceil(extra / 2));
+      if (some.length && hang({ ...words(some.map((d) => clock(d.at))), step: 10, pitch: 0.024 }, some[0].at, 10)) return true;
+    }
+    return fail();
   }
   let step = p.step;
   if (first === null) for (; (first = bestStart(p.pictures.length, step)) === null && step > 5; step /= 2);
-  if (first === null) return fail();
+  return first !== null && hang(p, first, step) ? true : fail();
+}
+
+/// Works out the screen and hangs it up. False if there is none.
+function hang(p, first, step) {
   const times = p.pictures.map((_, i) => first + i * step);
-  const ask = { latitude: wish.lat, longitude: wish.lon, facing: wish.facing, moments: times.map((t) => moment(wish.date, t, wish.zone)), w: p.w, h: p.h, pictures: p.pictures, row: 0.008, scatter: p.pictures.length < 5 };
-  if (![p.pitch, 0.024, 0.032].some((pitch) => room.design({ ...ask, pitch }))) return fail();
+  const ask = { latitude: wish.lat, longitude: wish.lon, facing: wish.facing, moments: times.map((t) => moment(wish.date, t, wish.zone)), w: p.w, h: p.h, pictures: p.pictures, row: 0.008, scatter: wish.kind === "words" || (wish.kind === "draw" && p.pictures.length < 5) };
+  if (![p.pitch, 0.024, 0.032].some((pitch) => room.design({ ...ask, pitch }))) return false;
   scene = { ...p, times, facts: room.facts() };
   $("note").textContent = "";
+  $("span").textContent = `From ${clock(times[0])} to ${clock(times.at(-1))}.`;
   $("build").disabled = false;
   drawDay();
   return true;
@@ -206,7 +211,7 @@ async function build(keepView) {
   const mine = ++turnOf;
   room?.close(); room = null;
   const [width, height] = fitCanvas();
-  const made = await openRoom({ canvas: canvasBox, width, height, size: [wish.wide, wish.high, wish.sill, wish.away], turned, backend: new URLSearchParams(location.search).get("backend") ?? "auto", onLost: () => build(true).catch(broken) });
+  const made = await openRoom({ canvas: canvasBox, width, height, size: [wish.wide, wish.high, wish.sill, wish.away], order, backend: new URLSearchParams(location.search).get("backend") ?? "auto", onLost: () => build(true).catch(broken) });
   if (mine !== turnOf) return made.close();
   room = made;
   await renew(keepView);
@@ -219,7 +224,8 @@ async function renew(keepView) {
   if (design()) {
     // The armchair must not stand in the light.
     const deep = Math.max(wish.wide + 2.4, 5.2), near = scene.facts.places.some((p) => p.on === "right" || (p.on !== "left" && p.z + p.halfW > deep - 1.3)), far = scene.facts.places.some((p) => p.on === "left" || (p.on !== "right" && p.z - p.halfW < 1.3));
-    if (near !== far && near !== turned) { turned = near; return build(keepView); }
+    const want = near && far ? 2 : near ? 1 : far ? 0 : order;
+    if (want !== order) { order = want; return build(keepView); }
     if (!keepView) stand();
   }
   const [a, b] = range();
@@ -300,6 +306,9 @@ $("build").onclick = () => {
   document.querySelector(".gap").textContent = mm(f.gap);
   document.querySelector(".half").textContent = mm(f.slit / 2, 2);
   document.querySelector(".slip").textContent = `${Math.max(1, Math.round(f.stay / 2))} minutes`;
+  // The same light falls through the same slits again after one pitch.
+  const back = (f.stay * f.pitch) / f.slit / 60;
+  $("back").textContent = back < 12 ? `On the same day the pictures come again about ${back.toFixed(back < 3 ? 1 : 0)} hours earlier and later, if the sun still reaches the window. Then they lie elsewhere and are partly cut off.` : "";
   $("again").replaceChildren(...[1, 7, 14, 30].map((n) => {
     const a = room.again(0, n), tr = document.createElement("tr"), cells = a ? [`${n} ${n > 1 ? "days" : "day"}`, clock(((moment0 + scene.times[0] * 60000 + n * 864e5 + a.later * 60000 - moment(addDays(wish.date, n), 0, wish.zone).getTime()) / 60000)), Math.abs(a.higher) < 0.005 ? "same" : `${Math.round(Math.abs(a.higher) * 100)} cm ${a.higher > 0 ? "higher" : "lower"}`, `${Math.round(a.whole * 100)} %`] : [`${n} days`, "not on this day", "", ""];
     tr.append(...cells.map((t) => Object.assign(document.createElement("td"), { textContent: t })));

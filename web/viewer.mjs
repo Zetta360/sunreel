@@ -45,13 +45,13 @@ function lend(e, arrays, call) {
 }
 
 /// Builds the room. `size` is the width, height and sill of the window and how far the opposite wall is away, in metres,
-/// and `turned` puts the furniture on the other side.
+/// and `order` 1 puts the furniture on the other side, 2 leaves the armchair out.
 /// `onLost` is called if the graphics chip gives up.
-export async function openRoom({ canvas, width, height, size, turned = false, texture = 512, backend = "auto", onLost = () => {}, onError = console.error }) {
+export async function openRoom({ canvas, width, height, size, order = 0, texture = 512, backend = "auto", onLost = () => {}, onError = console.error }) {
   const e = await program();
   lists ??= makeLists(e);
   const { s, ext, cd, cw, cs, md, mv, mi, mc, vt, tmd, tmt, tc } = lists;
-  let held = lend(e, [Float32Array.of(...size, turned ? 1 : 0)], (a) => e.sunreel_open(width, height, texture, ...a));
+  let held = lend(e, [Float32Array.of(...size, order)], (a) => e.sunreel_open(width, height, texture, ...a));
   if (!held) throw new Error("The room could not be built");
 
   let r;

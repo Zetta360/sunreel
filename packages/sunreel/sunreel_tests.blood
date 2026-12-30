@@ -161,6 +161,8 @@ test "between two pictures there is neither" {
     for k in 0..2u32 {
         assert likeness(s, p, k, s.places[k.to_u64()], m[k.to_u64()].to_sun) > 0.9f32
         assert std.f32.abs(likeness(s, p, k, s.places[k.to_u64()], spring(15.5))) < 0.4f32
+        // Nor does the second one show an hour before the first, where it does not belong.
+        assert std.f32.abs(likeness(s, p, k, s.places[k.to_u64()], spring(14.0))) < 0.4f32
     }
 }
 

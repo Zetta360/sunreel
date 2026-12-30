@@ -38,7 +38,7 @@ priv fn keep_paint(mut r: room.Show) needs { fletch_2d.Draw, fletch_web.FrameCon
 }
 
 /// The room of the page. The window is in the west wall of the plan, whichever way that looks in the real world.
-priv fn room_with(wide: f32, high: f32, sill: f32, away: f32, is_turned: bool) -> room.Plan {
+priv fn room_with(wide: f32, high: f32, sill: f32, away: f32, order: u32) -> room.Plan {
     let deep: f32 = std.f32.max(wide + 2.4f32, 5.2f32)
     let p = room.Plan { wide: away, deep: deep, high: std.f32.max(sill + high + 0.3f32, 2.8f32), openings: [], things: [], is_screen: true, walls: 0xEDE6DAu32, floor: 0x9C7048u32, frames: 0x4A3A2Cu32 }
     p.openings.push(room.Opening.window(.West, (deep - wide) * 0.5f32, wide, sill, high))
@@ -57,11 +57,13 @@ priv fn room_with(wide: f32, high: f32, sill: f32, away: f32, is_turned: bool) -
     vase.main = 0xD8CFC0u32
     let plant = room.Thing.new(.Plant, 0.42f32, 0.42f32, 0.0f32)
     p.things.push(rug)
-    p.things.push(chair)
-    p.things.push(table)
-    p.things.push(vase)
+    if order < 2u32 {
+        p.things.push(chair)
+        p.things.push(table)
+        p.things.push(vase)
+    }
     p.things.push(plant)
-    if is_turned {
+    if order == 1u32 {
         for i in 0..p.things.len() {
             p.things[i].z = deep - p.things[i].z
             p.things[i].turn = 180.0f32 - p.things[i].turn
@@ -71,7 +73,8 @@ priv fn room_with(wide: f32, high: f32, sill: f32, away: f32, is_turned: bool) -
 }
 
 /// Builds the room with an empty window. `numbers` are the width, height and sill of the window and how far away the wall
-/// behind the room is, in metres, and 1 to put the furniture on the other side. Returns 0 if that failed, and otherwise what all others want as `held`.
+/// behind the room is, in metres, and 1 to put the furniture on the other side or 2 to
+/// leave the armchair and its table out. Returns 0 if that failed, and otherwise what all others want as `held`.
 @export("sunreel_open")
 pub fn sunreel_open(w: u32, h: u32, texture: u32, numbers: [f32]) -> u64 {
     if w < 4u32 || h < 4u32 || w > 4096u32 || h > 4096u32 || texture < 64u32 || texture > 2048u32 || numbers.len() != 5u64 { return 0u64 }
@@ -79,7 +82,7 @@ pub fn sunreel_open(w: u32, h: u32, texture: u32, numbers: [f32]) -> u64 {
     provide { fletch_web.GpuPassCanvasFromHandle(canvas) } {
         fletch_web.FrameControl.enable_gpu_meshes()
         try {
-            let r = room.Show.load(room_with(numbers[0], numbers[1], numbers[2], numbers[3], numbers[4] > 0.5f32), w, h, 1u32, texture)?
+            let r = room.Show.load(room_with(numbers[0], numbers[1], numbers[2], numbers[3], numbers[4].to_u32()), w, h, 1u32, texture)?
             std.hot.box_new(move Held { canvas: canvas, show: r, kept: 0u32, latitude: 0.0, longitude: 0.0, facing: 0.0f32, moments: [], sun: sunreel.Sun { height: 0.0, azimuth: 0.0 }, change: 0.0f32, eye: 0.0f32 })
         } catch { _ => 0u64 }
     }
