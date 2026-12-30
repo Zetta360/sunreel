@@ -1,0 +1,271 @@
+namespace sunreel
+
+// The light that walls, floor and furniture pass on to each other, worked out anew while the room is shown.
+//
+// Everything is cut into patches. Once, every patch looks around and remembers which patches it saw. After that one more
+// bounce of light is only a sum over those memories, so sun, screen and colours may change at any moment.
+
+/// Texels a side of each wall, and how many points the air of the room has on each axis.
+pub const FACE: u32 = 24u32
+pub const AIR_X: u32 = 8u32
+pub const AIR_Y: u32 = 6u32
+pub const AIR_Z: u32 = 10u32
+const FACES: u32 = 6u32
+const LOOKS: u32 = 144u32
+const AIR_LOOKS: u32 = 48u32
+/// A patch of a piece of furniture is about this large.
+const LUMP: f32 = 0.16f32
+const DARK: u32 = 0xFFFFFFFFu32
+const WINDOW: u32 = 0xFFFFFFFEu32
+
+@derive(Copy)
+struct Patch {
+    at: math.Vec3
+    facing: math.Vec3
+    ink: math.Vec3
+}
+
+/// What stands in the room, as triangles with a colour each.
+pub struct Things {
+    pub pos: Vec<math.Vec3>
+    pub idx: Vec<u32>
+    pub ink: Vec<math.Vec3>
+}
+
+pub struct Bounce {
+    space: Space
+    tree: daylight.Tree
+    patches: Vec<Patch>
+    /// What each patch and then each direction of each point in the air saw.
+    seen: Vec<u32>
+    /// The sunlight and all other light that arrives at each patch.
+    pub direct: Vec<math.Vec3>
+    pub arrives: Vec<math.Vec3>
+    /// The light in the air, six directions for each point: +x -x +y -y +z -z.
+    pub air: Vec<math.Vec3>
+    sends: Vec<math.Vec3>
+}
+
+/// The middle of a texel on floor, ceiling, left (z = 0), right, window wall and back wall.
+priv fn on_face(s: Space, face: u32, u: f32, v: f32) -> (math.Vec3, math.Vec3) {
+    match face {
+        0u32 => (math.Vec3.new(u * s.wide, 0.0f32, v * s.deep), math.Vec3.Y),
+        1u32 => (math.Vec3.new(u * s.wide, s.high, v * s.deep), math.Vec3.NEG_Y),
+        2u32 => (math.Vec3.new(u * s.wide, v * s.high, 0.0f32), math.Vec3.Z),
+        3u32 => (math.Vec3.new(u * s.wide, v * s.high, s.deep), math.Vec3.new(0.0f32, 0.0f32, -1.0f32)),
+        4u32 => (math.Vec3.new(0.0f32, v * s.high, u * s.deep), math.Vec3.X),
+        _ => (math.Vec3.new(s.wide, v * s.high, u * s.deep), math.Vec3.new(-1.0f32, 0.0f32, 0.0f32)),
+    }
+}
+
+priv fn texel(u: f32) -> u32 { std.f32.clamp(u * FACE.to_f32(), 0.0f32, FACE.to_f32() - 1.0f32).to_u32() }
+
+/// Which wall a ray from inside the room meets, and where.
+priv fn Space.wall(s: Space, o: math.Vec3, d: math.Vec3) -> (f32, u32) {
+    let far: f32 = 1e9f32
+    let face: u32 = 0u32
+    if d.x > 1e-6f32 && (s.wide - o.x) / d.x < far { far = (s.wide - o.x) / d.x; face = 5u32 }
+    if d.x < -1e-6f32 && -o.x / d.x < far { far = -o.x / d.x; face = 4u32 }
+    if d.y > 1e-6f32 && (s.high - o.y) / d.y < far { far = (s.high - o.y) / d.y; face = 1u32 }
+    if d.y < -1e-6f32 && -o.y / d.y < far { far = -o.y / d.y; face = 0u32 }
+    if d.z > 1e-6f32 && (s.deep - o.z) / d.z < far { far = (s.deep - o.z) / d.z; face = 3u32 }
+    if d.z < -1e-6f32 && -o.z / d.z < far { far = -o.z / d.z; face = 2u32 }
+    let p = o.add(d.scale(far))
+    let (u, v) = if face < 2u32 { (p.x / s.wide, p.z / s.deep) } else if face < 4u32 { (p.x / s.wide, p.y / s.high) } else { (p.z / s.deep, p.y / s.high) }
+    if face == 4u32 && p.y > s.sill && p.y < s.top && p.z > s.from && p.z < s.to { return (far, WINDOW) }
+    (far, (face * FACE + texel(v)) * FACE + texel(u))
+}
+
+/// Evenly spread directions around `facing`, more of them straight ahead, turned differently for every patch.
+priv fn look(facing: math.Vec3, i: u32, n: u32, seed: u32) -> math.Vec3 {
+    let a = std.f32.fract((i.to_f32() + 0.5f32) / n.to_f32() + chance(seed, 11u32))
+    let b = std.f32.fract(i.to_f32() * 0.61803399f32 + chance(seed, 12u32))
+    let r = std.f32.sqrt(a)
+    let sc = std.f32.sin_cos(std.f32.TAU * b)
+    let side = if std.f32.abs(facing.y) < 0.9f32 { math.Vec3.Y.cross(facing).normalize_or_zero() } else { math.Vec3.X.cross(facing).normalize_or_zero() }
+    side.scale(r * sc.1).add(facing.cross(side).scale(r * sc.0)).add(facing.scale(std.f32.sqrt(std.f32.max(1.0f32 - a, 0.0f32))))
+}
+
+const AXES: [math.Vec3; 6] = [math.Vec3 { x: 1.0f32, y: 0.0f32, z: 0.0f32 }, math.Vec3 { x: -1.0f32, y: 0.0f32, z: 0.0f32 }, math.Vec3 { x: 0.0f32, y: 1.0f32, z: 0.0f32 }, math.Vec3 { x: 0.0f32, y: -1.0f32, z: 0.0f32 }, math.Vec3 { x: 0.0f32, y: 0.0f32, z: 1.0f32 }, math.Vec3 { x: 0.0f32, y: 0.0f32, z: -1.0f32 }]
+
+/// Which of the six directions this one is closest to.
+priv fn main_axis(n: math.Vec3) -> u32 {
+    let best: u32 = 0u32
+    for k in 1..6u32 { if n.dot(AXES[k.to_u64()]) > n.dot(AXES[best.to_u64()]) { best = k } }
+    best
+}
+
+pub fn Bounce.new(s: Space, things: view Things, walls: math.Vec3, floor: math.Vec3) -> Bounce {
+    let patches: Vec<Patch> = []
+    for f in 0..FACES {
+        for v in 0..FACE {
+            for u in 0..FACE {
+                let (p, n) = on_face(s, f, (u.to_f32() + 0.5f32) / FACE.to_f32(), (v.to_f32() + 0.5f32) / FACE.to_f32())
+                patches.push(Patch { at: p.add(n.scale(0.02f32)), facing: n, ink: if f == 0u32 { floor } else { walls } })
+            }
+        }
+    }
+    // Triangles that are close and face the same way share a patch.
+    let tris: Vec<daylight.Tri> = []
+    let belongs: Vec<u32> = []
+    let nx = (s.wide / LUMP).to_u32() + 2u32
+    let ny = (s.high / LUMP).to_u32() + 2u32
+    let nz = (s.deep / LUMP).to_u32() + 2u32
+    let lump_of: Vec<u32> = Vec.filled((nx * ny * nz * 6u32).to_u64(), DARK)
+    let weight: Vec<f32> = []
+    let first = patches.len()
+    for t in 0..(things.idx.len() / 3u64) {
+        let a = things.pos[things.idx[t * 3u64].to_u64()]
+        let ab = things.pos[things.idx[t * 3u64 + 1u64].to_u64()].sub(a)
+        let ac = things.pos[things.idx[t * 3u64 + 2u64].to_u64()].sub(a)
+        tris.push(daylight.Tri { a: a, ab: ab, ac: ac, id: t.to_u32() })
+        let n = ab.cross(ac)
+        let size = n.length()
+        let m = a.add(ab.add(ac).scale(1.0f32 / 3.0f32))
+        let x = std.num.min((std.f32.max(m.x, 0.0f32) / LUMP).to_u32(), nx - 1u32)
+        let y = std.num.min((std.f32.max(m.y, 0.0f32) / LUMP).to_u32(), ny - 1u32)
+        let z = std.num.min((std.f32.max(m.z, 0.0f32) / LUMP).to_u32(), nz - 1u32)
+        let slot = ((((z * ny + y) * nx + x) * 6u32) + main_axis(n)).to_u64()
+        if lump_of[slot] == DARK {
+            lump_of[slot] = patches.len().to_u32()
+            patches.push(Patch { at: math.Vec3.ZERO, facing: math.Vec3.ZERO, ink: math.Vec3.ZERO })
+            weight.push(0.0f32)
+        }
+        let l = lump_of[slot].to_u64()
+        belongs.push(l.to_u32())
+        patches[l].at = patches[l].at.add(m.scale(size))
+        patches[l].facing = patches[l].facing.add(n)
+        patches[l].ink = patches[l].ink.add(things.ink[t].scale(size))
+        weight[l - first] = weight[l - first] + size
+    }
+    for l in first..patches.len() {
+        let w = 1.0f32 / std.f32.max(weight[l - first], 1e-12f32)
+        let n = patches[l].facing.normalize_or_zero()
+        patches[l] = Patch { at: patches[l].at.scale(w).add(n.scale(0.03f32)), facing: n, ink: patches[l].ink.scale(w) }
+    }
+    let tree = daylight.Tree.new(tris)
+    let seen: Vec<u32> = []
+    for i in 0..patches.len() {
+        for k in 0..LOOKS { seen.push(see(s, tree, belongs, patches[i].at, look(patches[i].facing, k, LOOKS, i.to_u32()))) }
+    }
+    for z in 0..AIR_Z {
+        for y in 0..AIR_Y {
+            for x in 0..AIR_X {
+                let p = math.Vec3.new((x.to_f32() + 0.5f32) / AIR_X.to_f32() * s.wide, (y.to_f32() + 0.5f32) / AIR_Y.to_f32() * s.high, (z.to_f32() + 0.5f32) / AIR_Z.to_f32() * s.deep)
+                for a in 0..6u32 {
+                    for k in 0..AIR_LOOKS { seen.push(see(s, tree, belongs, p, look(AXES[a.to_u64()], k, AIR_LOOKS, ((z * AIR_Y + y) * AIR_X + x) * 6u32 + a))) }
+                }
+            }
+        }
+    }
+    let n = patches.len()
+    let cells = (AIR_X * AIR_Y * AIR_Z * 6u32).to_u64()
+    Bounce { space: s, tree: tree, patches: patches, seen: seen, direct: Vec.filled(n, math.Vec3.ZERO), arrives: Vec.filled(n, math.Vec3.ZERO), air: Vec.filled(cells, math.Vec3.ZERO), sends: Vec.filled(n + 1u64, math.Vec3.ZERO) }
+}
+
+priv fn see(s: Space, tree: view daylight.Tree, belongs: [u32], o: math.Vec3, d: math.Vec3) -> u32 {
+    let (far, patch) = s.wall(o, d)
+    let hit = tree.find(o, d, false)
+    if hit.id != daylight.NOTHING && hit.far < far { return if hit.behind { DARK } else { belongs[hit.id.to_u64()] } }
+    patch
+}
+
+/// How open the surroundings of a point are, from 0 to 1, within half a metre.
+pub fn Bounce.openness(b: view Bounce, p: math.Vec3, facing: math.Vec3, seed: u32) -> f32 {
+    let open: f32 = 0.0f32
+    for k in 0..16u32 {
+        let hit = b.tree.find(p, look(facing, k, 16u32, seed), false)
+        open = open + (if hit.id == daylight.NOTHING { 1.0f32 } else { std.f32.min(hit.far / 0.5f32, 1.0f32) })
+    }
+    open / 16.0f32
+}
+
+/// What arrives on average, and with the sunlight.
+pub fn Bounce.mean(b: view Bounce) -> (f32, f32) {
+    let n = (FACES * FACE * FACE).to_u64()
+    let a: f32 = 0.0f32
+    let d: f32 = 0.0f32
+    for i in 0..n {
+        a = a + b.arrives[i].y
+        d = d + b.direct[i].y
+    }
+    (a / n.to_f32(), (a + d) / n.to_f32())
+}
+
+pub fn Bounce.count(b: view Bounce) -> (u64, u64) { (b.patches.len(), b.seen.len()) }
+
+/// Puts the sunlight that comes through the screen on every patch. `sun` is its strength.
+pub fn Bounce.shine(mut b: Bounce, screen: view Screen, field: [f32], to_sun: math.Vec3, sun: math.Vec3) {
+    let s = b.space
+    let part = screen.slit / screen.pitch
+    // Sums over the field, so that the average over any part of it takes four looks.
+    let w = screen.columns.to_u64()
+    let h = screen.rows.to_u64()
+    let sums: Vec<f32> = Vec.filled((w + 1u64) * (h + 1u64), 0.0f32)
+    for y in 0..h {
+        let line: f32 = 0.0f32
+        for x in 0..w {
+            line = line + field[y * w + x]
+            sums[(y + 1u64) * (w + 1u64) + x + 1u64] = sums[y * (w + 1u64) + x + 1u64] + line
+        }
+    }
+    for i in 0..b.patches.len() {
+        let p = b.patches[i]
+        b.direct[i] = math.Vec3.ZERO
+        let slope = p.facing.dot(to_sun)
+        if slope <= 0.0f32 || to_sun.x > -0.02f32 || to_sun.y <= 0.0f32 { continue }
+        let (y, z) = came_from(p.at, to_sun)
+        let r: f32 = if i < (FACES * FACE * FACE).to_u64() { 0.11f32 } else { 0.07f32 }
+        if y < s.sill - r || y > s.top + r || z < s.from - r || z > s.to + r { continue }
+        if !s.is_open(std.f32.clamp(y, s.sill + 0.01f32, s.top - 0.01f32), std.f32.clamp(z, s.from + 0.01f32, s.to - 0.01f32), to_sun, 0.0f32) { continue }
+        let (c0, r0) = screen.cell(y - r, z - r, to_sun)
+        let (c1, r1) = screen.cell(y + r, z + r, to_sun)
+        let x0 = std.f32.clamp(c0, 0.0f32, w.to_f32()).to_u64()
+        let x1 = std.f32.clamp(c1 + 1.0f32, 0.0f32, w.to_f32()).to_u64()
+        let y0 = std.f32.clamp(r0, 0.0f32, h.to_f32()).to_u64()
+        let y1 = std.f32.clamp(r1 + 1.0f32, 0.0f32, h.to_f32()).to_u64()
+        if x1 <= x0 || y1 <= y0 { continue }
+        let sum = sums[y1 * (w + 1u64) + x1] - sums[y0 * (w + 1u64) + x1] - sums[y1 * (w + 1u64) + x0] + sums[y0 * (w + 1u64) + x0]
+        if sum <= 0.0f32 { continue }
+        if b.tree.find(p.at, to_sun, true).id != daylight.NOTHING { continue }
+        b.direct[i] = sun.scale(slope * part * sum / ((c1 - c0 + 1.0f32) * (r1 - r0 + 1.0f32)))
+    }
+}
+
+/// One more bounce. `window` is how bright the screen itself looks from inside. Returns by how much the light changed.
+pub fn Bounce.pass(mut b: Bounce, window: math.Vec3) -> f32 {
+    let n = b.patches.len()
+    for i in 0..n { b.sends[i] = b.direct[i].add(b.arrives[i]).mul(b.patches[i].ink).scale(1.0f32 / std.f32.PI) }
+    b.sends[n] = window
+    let change: f32 = 0.0f32
+    let all: f32 = 1e-9f32
+    let at: u64 = 0u64
+    for i in 0..n {
+        let sum = gather(b.sends, b.seen, at, LOOKS.to_u64()).scale(std.f32.PI)
+        at = at + LOOKS.to_u64()
+        change = change + std.f32.abs(sum.y - b.arrives[i].y)
+        all = all + sum.y
+        b.arrives[i] = sum
+    }
+    for i in 0..b.air.len() {
+        b.air[i] = gather(b.sends, b.seen, at, AIR_LOOKS.to_u64()).scale(std.f32.PI)
+        at = at + AIR_LOOKS.to_u64()
+    }
+    change / all
+}
+
+priv fn gather(sends: [math.Vec3], seen: [u32], at: u64, n: u64) -> math.Vec3 {
+    let x: f32 = 0.0f32
+    let y: f32 = 0.0f32
+    let z: f32 = 0.0f32
+    let window = sends.len() - 1u64
+    for k in at..(at + n) {
+        let who = seen[k]
+        if who == DARK { continue }
+        let s = sends[if who == WINDOW { window } else { who.to_u64() }]
+        x = x + s.x
+        y = y + s.y
+        z = z + s.z
+    }
+    math.Vec3.new(x, y, z).scale(1.0f32 / n.to_f32())
+}

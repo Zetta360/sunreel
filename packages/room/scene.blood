@@ -16,16 +16,16 @@ pub struct Part {
     pub pos: Vec<math.Vec3> = []
     pub nrm: Vec<math.Vec3> = []
     pub uv: Vec<math.Vec2> = []
-    /// The place on the light map, from 0 to 1 inside the room, or `daylight.OWN_LIGHT`.
-    pub on_map: Vec<math.Vec2> = []
+    /// See `Plan.on_face`. Its third part is below 0 for everything that is not a face of the room.
+    pub on_face: Vec<math.Vec3> = []
     pub rough: Vec<f32> = []
     pub idx: Vec<u32> = []
     pub paint: Paint
     /// Which thing of the plan it is, if it is one.
     pub thing: u64 = 0u64
     pub casts: bool = true
-    /// What is seen through the windows. It is not part of the room.
-    pub is_outside: bool = false
+    /// The inner sheet of the sun screen.
+    pub is_screen: bool = false
 }
 
 const BOOKS: [u32; 6] = [0x9A4A3Cu32, 0x3F5F73u32, 0xC9A45Cu32, 0x5B6E4Fu32, 0xD8CFBFu32, 0x74473Fu32]
@@ -64,7 +64,7 @@ pub fn Paint.zones(paint: Paint) -> u32 {
     }
 }
 
-priv fn Part.new(paint: Paint) -> Part { Part { pos: [], nrm: [], uv: [], on_map: [], rough: [], idx: [], paint: paint } }
+priv fn Part.new(paint: Paint) -> Part { Part { pos: [], nrm: [], uv: [], on_face: [], rough: [], idx: [], paint: paint } }
 
 /// `on_map` is for the floor, the ceiling and the walls. Everything else has its own light, however close it stands.
 priv fn put_down(plan: view Plan, mut part: Part, s: view Shape, at: math.Vec3, turn: f32, roughness: f32, uv_scale: f32, on_map: bool) {
@@ -80,8 +80,8 @@ priv fn put_down(plan: view Plan, mut part: Part, s: view Shape, at: math.Vec3, 
         part.pos.push(p)
         part.nrm.push(n)
         part.uv.push(if uv_scale > 0.0f32 { math.Vec2.new(p.x * uv_scale, p.z * uv_scale) } else { s.uv[i] })
-        let place: Option<math.Vec2> = if is_flat { plan.light_uv(math.Vec3.new(p.x, 0.0f32, p.z), math.Vec3.Y) } else if on_map { plan.light_uv(p, n) } else { .None }
-        part.on_map.push(place ?? math.Vec2.new(daylight.OWN_LIGHT, 0.0f32))
+        let place: Option<math.Vec3> = if is_flat { plan.on_face(math.Vec3.new(p.x, 0.0f32, p.z), math.Vec3.Y) } else if on_map { plan.on_face(p, n) } else { .None }
+        part.on_face.push(place ?? math.Vec3.new(0.0f32, 0.0f32, -1.0f32))
         part.rough.push(roughness)
     }
     for i in 0..s.idx.len() { part.idx.push(first + s.idx[i]) }
@@ -167,8 +167,8 @@ priv fn frame_of(p: view Plan, o: Opening) -> Shape {
     }
     if o.kind == .Window {
         in_wall(p, mut s, o.wall, a + FRAME, b - FRAME, o.sill, o.sill + FRAME, -PROUD, THICK + PROUD)
-        // Wide windows have more than one pane.
-        let panes = std.f32.max(std.f32.floor(o.wide / 0.9f32), 1.0f32)
+        // Wide windows have more than one pane, but nothing may stand between the sun and a screen.
+        let panes = if p.is_screen { 1.0f32 } else { std.f32.max(std.f32.floor(o.wide / 0.9f32), 1.0f32) }
         for k in 1..panes.to_u32() {
             let at = a + o.wide * k.to_f32() / panes
             in_wall(p, mut s, o.wall, at - 0.025f32, at + 0.025f32, o.sill + FRAME, top - FRAME, 0.10f32, 0.15f32)
@@ -230,14 +230,7 @@ priv fn put_books(p: view Plan, mut part: Part, t: Thing) {
     }
 }
 
-/// The place of the outside in `Plan.scene`.
-const OUTSIDE: u64 = 2u64
-
-/// How far away the painted outside is.
-const AWAY: f32 = 6.0f32
-
-/// The whole room: the floor, everything in flat colours, the outside, and then each thing of the plan. The order never
-/// changes, because the light file counts on it.
+/// The whole room: the floor, everything in flat colours, the sun screens, and then each thing of the plan.
 pub fn Plan.scene(p: view Plan) -> Vec<Part> {
     let still = math.Vec3.ZERO
     let ground = Part.new(.Floor)
@@ -266,18 +259,22 @@ pub fn Plan.scene(p: view Plan) -> Vec<Part> {
     }
     for i in 0..p.things.len() { if p.things[i].kind == .Bookshelf { put_books(p, mut flat, p.things[i]) } }
 
-    let outside = Part.new(.Stripes)
-    outside.casts = false
-    outside.is_outside = true
-    let far = Shape.new()
-    far.step = 1000.0f32
-    for w in 0..4u64 { in_wall(p, mut far, SIDES[w], -AWAY - 0.1f32, p.length(SIDES[w]) + AWAY + 0.1f32, -8.0f32, 20.0f32, AWAY, AWAY + 0.1f32) }
-    put_down(p, mut outside, far, still, 0.0f32, 0.0f32, 0.0f32, false)
+    let screen = Part.new(.Stripes)
+    screen.casts = false
+    screen.is_screen = true
+    let sheet = Shape.new()
+    sheet.step = 100.0f32
+    for i in 0..p.openings.len() {
+        let o = p.openings[i]
+        if o.kind == .Window { in_wall(p, mut sheet, o.wall, o.from + FRAME, o.from + o.wide - FRAME, o.sill + FRAME, o.sill + o.high - FRAME, 0.0f32, 0.002f32) }
+    }
+    stripe(mut sheet, FRAMES)
+    put_down(p, mut screen, sheet, still, 0.0f32, 0.9f32, 0.0f32, false)
 
     let parts: Vec<Part> = []
     parts.push(move ground)
     parts.push(move flat)
-    parts.push(move outside)
+    parts.push(move screen)
     for i in 0..p.things.len() {
         let t = p.things[i]
         let part = Part.new(.Thing)

@@ -1,0 +1,549 @@
+namespace room
+
+// Shows a room with a sun screen in its window. All light is worked out while you watch.
+
+@derive(Copy)
+pub struct Loaded {
+    pub mesh: fletch_core.GpuMeshId
+    pub tex: fletch_core.TextureId
+    pub paint: Paint
+    pub casts: bool
+}
+
+pub struct Show {
+    pub parts: Vec<Loaded>
+    pub shader: fletch_core.Shader3DId
+    pub scene: fletch_core.RenderTextureId
+    pub glow_a: fletch_core.RenderTextureId
+    pub glow_b: fletch_core.RenderTextureId
+    /// What the screen lets through now, the light on the faces of the room, and the light in the air.
+    pub field_map: fletch_core.TextureId
+    pub face_map: fletch_core.TextureId
+    pub air_map: fletch_core.TextureId
+    pub plan: Plan
+    pub space: sunreel.Space
+    pub screen: Option<sunreel.Screen>
+    pub bounce: sunreel.Bounce
+    pub to_sun: math.Vec3
+    pub sun: math.Vec3
+    pub sky: math.Vec3
+    /// What part of the light the sheets themselves let through, as thin paper does.
+    pub paper: f32
+    field: Vec<f32>
+    /// How open the inner sheet is on average, for each cell.
+    open: Vec<f32>
+    most_face: f32
+    most_air: f32
+}
+
+/// Why a room could not be loaded.
+@derive(Eq)
+pub enum LoadError {
+    BadPlan { why: str }
+    Shader { why: str }
+}
+
+const SHADER: str = "struct Params {
+  sun: vec4f,
+  // To the sun, and how hazy the air is.
+  ray: vec4f,
+  sky: vec4f,
+  // The opening of the window: along the wall from and to, up from and to.
+  win: vec4f,
+  // From slit to slit, from row to row, how far the light moved between the sheets, how wide a slit is.
+  grid: vec4f,
+  // Columns, rows, 1 for slits from side to side, how much the sheets let through.
+  cells: vec4f,
+  size: vec4f,
+  // What 1 in the light pictures stands for: faces, air. Then how strong the field is.
+  scale: vec4f,
+};
+
+fn displace(pos: vec3f, normal: vec3f, uv: vec2f, color: vec4f) -> vec3f {
+  set_varying_0(vertex_tangent());
+  return pos;
+}
+
+// The point of the window that sends light here: x along the wall, y up.
+fn window_of(p: vec3f) -> vec2f {
+  let k = p.x / params.ray.x;
+  return vec2f(p.z - params.ray.z * k, p.y - params.ray.y * k);
+}
+
+fn inside(a: f32, lo: f32, hi: f32, r: f32) -> f32 {
+  return smoothstep(lo - r, lo + r, a) * (1.0 - smoothstep(hi - r, hi + r, a));
+}
+
+// The window and the thickness of the wall around it.
+fn opening(w: vec2f, r: f32) -> f32 {
+  let k = 0.25 / params.ray.x;
+  let o = vec2f(w.x - params.ray.z * k, w.y - params.ray.y * k);
+  return inside(w.x, params.win.x, params.win.y, r) * inside(w.y, params.win.z, params.win.w, r)
+    * inside(o.x, params.win.x, params.win.y, r) * inside(o.y, params.win.z, params.win.w, r);
+}
+
+fn cell_of(w: vec2f) -> vec2f {
+  let a = w.x - params.win.x;
+  let b = w.y - params.win.z;
+  let u = select(a, b, params.cells.z > 0.5);
+  let v = select(b, a, params.cells.z > 0.5);
+  return vec2f((u - params.grid.z) / params.grid.x, v / params.grid.y);
+}
+
+// How much of the sun is seen from here through both sheets.
+fn sunlight(p: vec3f, turn: f32) -> f32 {
+  if (params.ray.x > -0.02 || params.cells.x < 0.5) { return 0.0; }
+  let w = window_of(p);
+  let r = 0.00465 * p.x / (params.ray.x * params.ray.x) + 0.0005;
+  let open = opening(w, r);
+  if (open <= 0.0) { return 0.0; }
+  var sum = 0.0;
+  for (var i = 0; i < 14; i = i + 1) {
+    let f = (f32(i) + 0.5) / 14.0;
+    let a = f32(i) * 2.39996 + turn;
+    let c = cell_of(w + vec2f(cos(a), sin(a)) * (sqrt(f) * r));
+    // Bilinear, with a slit's light in the middle of its cell.
+    let q = sample_aux_lod(0, vec2f((c.x + 0.5 - 0.5 * params.grid.w / params.grid.x) / params.cells.x, c.y / params.cells.y), 0.0);
+    sum = sum + q.x;
+  }
+  // Close to the window the slits are seen one by one, farther away the disc of the sun blurs them into each other.
+  let part = params.grid.w / params.grid.x;
+  let far = clamp(r / params.grid.x, 0.01, 0.5);
+  let x = fract(cell_of(w).x);
+  let lit = max(0.0, min(x + far, part) - max(x - far, 0.0)) + max(0.0, min(x + far, 1.0 + part) - max(x - far, 1.0)) + max(0.0, min(x + far, part - 1.0) - (x - far));
+  return open * (sum / 14.0) * params.scale.z * lit / (2.0 * far);
+}
+
+// Light that dust in the air sends to the eye on its way from the wall.
+fn beams(eye: vec3f, hit: vec3f, start: f32) -> f32 {
+  if (params.ray.x > -0.02 || params.cells.x < 0.5 || params.ray.w <= 0.0) { return 0.0; }
+  let way = hit - eye;
+  let long = length(way);
+  let a = window_of(eye);
+  let b = window_of(hit) - a;
+  var t0 = 0.0;
+  var t1 = 1.0;
+  let bx = select(b.x, 0.00001, abs(b.x) < 0.00001);
+  let by = select(b.y, 0.00001, abs(b.y) < 0.00001);
+  let x0 = (params.win.x - a.x) / bx;
+  let x1 = (params.win.y - a.x) / bx;
+  let y0 = (params.win.z - a.y) / by;
+  let y1 = (params.win.w - a.y) / by;
+  t0 = max(t0, max(min(x0, x1), min(y0, y1)));
+  t1 = min(t1, min(max(x0, x1), max(y0, y1)));
+  if (t1 <= t0) { return 0.0; }
+  var sum = 0.0;
+  for (var i = 0; i < 40; i = i + 1) {
+    let t = t0 + (t1 - t0) * (f32(i) + start) / 40.0;
+    let p = eye + way * t;
+    let w = window_of(p);
+    let c = cell_of(w);
+    let q = sample_aux_lod(0, vec2f(c.x / params.cells.x, c.y / params.cells.y), 0.0);
+    sum = sum + q.z * opening(w, 0.01);
+  }
+  // Dust sends most of the light on, a little to the side and least of all back.
+  let g = 0.35;
+  let toward = dot(way / long, params.ray.xyz);
+  let phase = (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * toward, 1.5));
+  return sum / 40.0 * (t1 - t0) * long * phase * params.ray.w * params.scale.z * params.grid.w / params.grid.x;
+}
+
+fn face_light(at: vec3f) -> vec3f {
+  let n = 24.0;
+  let col = at.z - 3.0 * floor(at.z / 3.0 + 0.01);
+  let row = floor(at.z / 3.0 + 0.01);
+  var sum = vec3f(0.0);
+  // Four looks half a texel away make a smooth surface out of the texels.
+  for (var i = 0; i < 4; i = i + 1) {
+    let dx = select(-0.5, 0.5, (i % 2) == 1);
+    let dy = select(-0.5, 0.5, i > 1);
+    let u = clamp(at.x * n + dx, 0.5, n - 0.5) + col * n;
+    let v = clamp(at.y * n + dy, 0.5, n - 0.5) + row * n;
+    let hi = sample_aux_lod(1, vec2f(u / 72.0, v / 96.0), 0.0).xyz;
+    let lo = sample_aux_lod(1, vec2f(u / 72.0, (v + 48.0) / 96.0), 0.0).xyz;
+    sum = sum + hi + lo / 255.0;
+  }
+  return sum * 0.25 * params.scale.x;
+}
+
+fn air_look(p: vec3f, axis: f32) -> vec3f {
+  let x = clamp(p.x / params.size.x * 8.0, 0.5, 7.5);
+  let y = clamp(p.y / params.size.y * 6.0, 0.5, 5.5) + axis * 6.0;
+  let z = clamp(p.z / params.size.z * 10.0 - 0.5, 0.0, 9.0);
+  let z0 = min(floor(z), 8.0);
+  let f = z - z0;
+  let a = vec2f((x + z0 * 8.0) / 80.0, y / 72.0);
+  let b = vec2f((x + (z0 + 1.0) * 8.0) / 80.0, y / 72.0);
+  let down = vec2f(0.0, 0.5);
+  let near = sample_aux_lod(2, a, 0.0).xyz + sample_aux_lod(2, a + down, 0.0).xyz / 255.0;
+  let far = sample_aux_lod(2, b, 0.0).xyz + sample_aux_lod(2, b + down, 0.0).xyz / 255.0;
+  return mix(near, far, f);
+}
+
+fn air_light(p: vec3f, n: vec3f) -> vec3f {
+  let q = n * n;
+  return (air_look(p, select(1.0, 0.0, n.x > 0.0)) * q.x + air_look(p, select(3.0, 2.0, n.y > 0.0)) * q.y + air_look(p, select(5.0, 4.0, n.z > 0.0)) * q.z) * params.scale.y;
+}
+
+fn shade_3d(wpos: vec3f, normal: vec3f, uv: vec2f, color: vec4f) -> vec4f {
+  let extra = varying_0();
+  let n = normalize(normal);
+  let eye = u3d.camera_pos.xyz;
+  let v = normalize(eye - wpos);
+  let rough = color.a;
+  let pix = screen_uv();
+  let grain = fract(sin(dot(pix, vec2f(12.9898, 78.233)) * 43.0) * 43758.5453);
+  let haze = params.sun.xyz * beams(eye, wpos, grain);
+  if (color.r > 0.5) {
+    // The screen from inside. Its cuts show the sky, and the edges of those that the sun is in glow.
+    let c = cell_of(vec2f(wpos.z, wpos.y));
+    let shift = params.grid.z / params.grid.x;
+    let q = sample_aux_lod(0, vec2f((c.x + shift) / params.cells.x, c.y / params.cells.y), 0.0);
+    let own = air_light(wpos + n * 0.1, n) * 0.25 + params.sky.xyz * params.cells.w;
+    let cuts = params.sky.xyz * q.y * params.grid.w / params.grid.x + params.sun.xyz * q.z * params.scale.z * 0.012;
+    return vec4f(own + cuts + haze, 1.0);
+  }
+  let alb = sample_albedo(uv).xyz;
+  let there = select(air_light(wpos, n) * extra.x, face_light(extra.xyz), extra.w < 0.0);
+  let ndv = clamp(dot(n, v), 0.001, 1.0);
+  let gloss = 1.0 - rough;
+  let fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0) * gloss * gloss;
+  var lit = alb * there * 0.31831 * (1.0 - fres);
+  let r = n * (2.0 * dot(n, v)) - v;
+  lit = lit + air_light(wpos, r) * 0.31831 * fres * (0.4 + 0.6 * gloss);
+  let l = params.ray.xyz;
+  let ndl = dot(n, l);
+  if (ndl > 0.0) {
+    let s = sunlight(wpos, grain * 6.2832);
+    if (s > 0.0) {
+      let sh = sample_shadow(wpos);
+      let h = normalize(l + v);
+      let ndh = clamp(dot(n, h), 0.0, 1.0);
+      let a = max(rough * rough, 0.02);
+      let a2 = a * a;
+      let d = ndh * ndh * (a2 - 1.0) + 1.0;
+      let k = (rough + 1.0) * (rough + 1.0) * 0.125;
+      let vis = 0.25 / ((ndv * (1.0 - k) + k) * (ndl * (1.0 - k) + k));
+      let f = 0.04 + 0.96 * pow(1.0 - clamp(dot(h, v), 0.0, 1.0), 5.0);
+      lit = lit + params.sun.xyz * (ndl * sh * s) * (alb * 0.31831 + vec3f(f * vis * a2 / (3.14159 * d * d)));
+    }
+  }
+  return vec4f(lit + haze + vec3f((grain - 0.5) * 0.0006), 1.0);
+}
+"
+
+priv fn show(mut img: image.Image, paint: Paint) -> fletch_core.TextureId needs { fletch_2d.Draw } {
+    let id = fletch_2d.load_texture_srgb(img)
+    let _ = fletch_2d.gen_texture_mipmaps(id)
+    settle(id, paint)
+    id
+}
+
+/// How a picture is read.
+pub fn settle(id: fletch_core.TextureId, paint: Paint) needs { fletch_2d.Draw } {
+    fletch_2d.set_texture_filter(id, if paint == .Stripes { .Point } else { .Trilinear })
+    fletch_2d.set_texture_anisotropy(id, 8u32)
+    if paint == .Floor { fletch_2d.set_texture_wrap(id, .Repeat) }
+}
+
+priv fn empty(w: u32, h: u32) -> image.Image { image.Image { w: w, h: h, pixels: Vec.filled((w * h * 4u32).to_u64(), 0u8) } }
+
+priv fn live(img: image.Image) -> fletch_core.TextureId needs { fletch_2d.Draw } {
+    let id = fletch_2d.load_texture_from_image(img)
+    fletch_2d.set_texture_filter(id, .Bilinear)
+    id
+}
+
+/// The window of the plan as the screen needs it.
+pub fn Plan.space(p: view Plan) -> Option<sunreel.Space> {
+    for i in 0..p.openings.len() {
+        let o = p.openings[i]
+        if o.kind == .Window && o.wall == .West {
+            return .Some(sunreel.Space { wide: p.wide, high: p.high, deep: p.deep, from: o.from + FRAME, to: o.from + o.wide - FRAME, sill: o.sill + FRAME, top: o.sill + o.high - FRAME })
+        }
+    }
+    .None
+}
+
+/// Builds the room and sends it to the graphics card. The plan needs a window in its west wall for the screen. `w` and
+/// `h` are the size of the picture, `texture` is how many pixels a side the painted surfaces have.
+pub fn Show.load(move plan: Plan, w: u32, h: u32, samples: u32, texture: u32) -> Show needs { fletch_2d.Draw, fletch_3d.Draw3D } fails { LoadError } {
+    if plan.problem() is .Some(why) { fail LoadError.BadPlan { why: why } }
+    let .Some(space) = plan.space() else { fail LoadError.BadPlan { why: "the west wall has no window" } }
+    let all = plan.scene()
+    // Everything but the walls, which the bounced light knows as a box.
+    let things = sunreel.Things { pos: [], idx: [], ink: [] }
+    let walls = math.Vec3.ZERO
+    let floor = math.Vec3.ZERO
+    for i in 0..all.len() {
+        if all[i].is_screen { continue }
+        let zones = all[i].paint.zones()
+        let img = plan.picture(all[i], 128u32)
+        let inks: Vec<math.Vec3> = []
+        for z in 0..zones { inks.push(average(img, z, zones)) }
+        if all[i].paint == .Floor { floor = inks[0] }
+        if all[i].paint == .Stripes { walls = inks[0] }
+        let first = things.pos.len().to_u32()
+        for k in 0..all[i].pos.len() { things.pos.push(all[i].pos[k]) }
+        for t in 0..(all[i].idx.len() / 3u64) {
+            let a = all[i].idx[t * 3u64].to_u64()
+            let m = all[i].pos[a].add(all[i].pos[all[i].idx[t * 3u64 + 1u64].to_u64()]).add(all[i].pos[all[i].idx[t * 3u64 + 2u64].to_u64()]).scale(1.0f32 / 3.0f32)
+            let e: f32 = 0.004f32
+            if all[i].on_face[a].z >= 0.0f32 || m.x < e || m.y < e || m.z < e || m.x > plan.wide - e || m.y > plan.high - e || m.z > plan.deep - e { continue }
+            for k in 0..3u64 { things.idx.push(first + all[i].idx[t * 3u64 + k]) }
+            let u = std.f32.fract(all[i].uv[a].x)
+            things.ink.push(inks[std.num.min((u * zones.to_f32()).to_u32(), zones - 1u32).to_u64()])
+        }
+    }
+    let bounce = sunreel.Bounce.new(space, things, walls, floor)
+    let parts: Vec<Loaded> = []
+    let stripes = fletch_core.TextureId.NONE
+    for i in 0..all.len() {
+        let mesh = fletch_3d.Mesh3D { vertices: Vec.with_capacity(all[i].pos.len()), indices: all[i].idx.clone(), tangents: Vec.with_capacity(all[i].pos.len()) }
+        for v in 0..all[i].pos.len() {
+            let rough = (std.f32.clamp(all[i].rough[v], 0.0f32, 1.0f32) * 255.0f32 + 0.5f32).to_u8()
+            mesh.vertices.push(fletch_3d.Vertex3D.new(all[i].pos[v], all[i].nrm[v], all[i].uv[v], fletch_core.Rgba.new(if all[i].is_screen { 255u8 } else { 0u8 }, 0u8, 0u8, rough)))
+            let f = all[i].on_face[v]
+            let own = if f.z < 0.0f32 && !all[i].is_screen { bounce.openness(all[i].pos[v].add(all[i].nrm[v].scale(0.006f32)), all[i].nrm[v], v.to_u32()) } else { 1.0f32 }
+            mesh.tangents.push(if f.z >= 0.0f32 { math.Vec4.new(f.x, f.y, f.z, -1.0f32) } else { math.Vec4.new(own, 0.0f32, 0.0f32, 1.0f32) })
+        }
+        let paint = all[i].paint
+        let tex = if paint == .Stripes && stripes != fletch_core.TextureId.NONE { stripes } else { show(mut plan.picture(all[i], texture), paint) }
+        if paint == .Stripes { stripes = tex }
+        parts.push(Loaded { mesh: fletch_3d.load_mesh_gpu(mesh), tex: tex, paint: paint, casts: all[i].casts })
+    }
+    let shader = try { fletch_3d.load_shader_3d_wgsl("room", SHADER)? } catch {
+        fletch_2d.ShaderError.CompileFailed { message } => fail LoadError.Shader { why: message },
+        _ => fail LoadError.Shader { why: "no shader" },
+    }
+    let _ = fletch_3d.set_shader_3d_vec4(shader, "size", math.Vec4.new(plan.wide, plan.high, plan.deep, 0.0f32))
+    let _ = fletch_3d.set_shader_3d_vec4(shader, "win", math.Vec4.new(space.from, space.to, space.sill, space.top))
+    Show {
+        parts: parts,
+        shader: shader,
+        scene: fletch_2d.load_render_texture_hdr(w, h, samples),
+        glow_a: fletch_2d.load_render_texture_hdr(w / 2u32, h / 2u32, 1u32),
+        glow_b: fletch_2d.load_render_texture_hdr(w / 4u32, h / 4u32, 1u32),
+        field_map: live(empty(4u32, 4u32)),
+        face_map: live(empty(sunreel.FACE * 3u32, sunreel.FACE * 4u32)),
+        air_map: live(empty(sunreel.AIR_X * sunreel.AIR_Z, sunreel.AIR_Y * 12u32)),
+        plan: move plan,
+        space: space,
+        screen: .None,
+        bounce: move bounce,
+        to_sun: math.Vec3.Y,
+        sun: math.Vec3.ZERO,
+        sky: math.Vec3.ZERO,
+        paper: 0.02f32,
+        field: [],
+        open: [],
+        most_face: 1.0f32,
+        most_air: 1.0f32,
+    }
+}
+
+/// Gives the picture another size. The room itself stays as it is, so this is quick.
+pub fn Show.resize(mut s: Show, w: u32, h: u32, samples: u32) needs { fletch_2d.Draw } {
+    let _ = fletch_2d.unload_render_texture(s.scene)
+    let _ = fletch_2d.unload_render_texture(s.glow_a)
+    let _ = fletch_2d.unload_render_texture(s.glow_b)
+    s.scene = fletch_2d.load_render_texture_hdr(w, h, samples)
+    s.glow_a = fletch_2d.load_render_texture_hdr(w / 2u32, h / 2u32, 1u32)
+    s.glow_b = fletch_2d.load_render_texture_hdr(w / 4u32, h / 4u32, 1u32)
+}
+
+/// Hangs a screen into the window, or takes it down.
+pub fn Show.hang(mut s: Show, move screen: Option<sunreel.Screen>) needs { fletch_2d.Draw } {
+    s.open.clear()
+    s.field.clear()
+    let _ = fletch_2d.unload_texture(s.field_map)
+    let (w, h): (u32, u32) = if screen is .Some(c) { (c.columns, c.rows) } else { (4u32, 4u32) }
+    s.field_map = live(empty(w, h))
+    if screen is .Some(c) {
+        for r in 0..c.rows {
+            for i in 0..c.columns {
+                let sum: u32 = 0u32
+                for m in 0..c.strips { sum = sum + c.inner[(r * c.columns * c.strips + i * c.strips + m).to_u64()].to_u32() }
+                s.open.push(sum.to_f32() / 255.0f32 / c.strips.to_f32())
+            }
+        }
+    }
+    s.screen = move screen
+}
+
+priv fn byte(x: f32) -> u8 { (std.f32.clamp(x, 0.0f32, 1.0f32) * 255.0f32 + 0.5f32).to_u8() }
+
+/// Writes light with 16 bits: the upper half of the picture is the coarse part, the lower half 255 times the rest. The
+/// graphics card may blend neighbours in both and the sum is still right.
+priv fn put_light(mut img: image.Image, x: u32, y: u32, light: math.Vec3, most: f32) {
+    let c: [f32; 3] = [light.x / most, light.y / most, light.z / most]
+    let up = ((y * img.w + x) * 4u32).to_u64()
+    let low = (((y + img.h / 2u32) * img.w + x) * 4u32).to_u64()
+    for k in 0..3u64 {
+        let v = std.f32.clamp(c[k], 0.0f32, 1.0f32) * 255.0f32
+        let coarse = std.f32.min(std.f32.floor(v), 254.0f32)
+        img.pixels[up + k] = coarse.to_u8()
+        img.pixels[low + k] = byte(v - coarse)
+    }
+}
+
+priv fn strongest(light: [math.Vec3], n: u64) -> f32 {
+    let most: f32 = 1e-6f32
+    for i in 0..n { most = std.f32.max(most, std.f32.max(light[i].x, std.f32.max(light[i].y, light[i].z))) }
+    most
+}
+
+/// Puts the sun in its place and lets the light bounce `passes` more times. The light of the last call goes on from
+/// where it was. Returns by how much it still changed.
+pub fn Show.shine(mut s: Show, sun: sunreel.Sun, facing: f32, passes: u32) -> f32 needs { fletch_2d.Draw } {
+    s.to_sun = sun.seen_from(facing.to_f64())
+    s.sun = sun.strength()
+    s.sky = sun.sky()
+    let window = s.sky.scale(s.paper)
+    if s.screen is .Some(c) {
+        if s.to_sun.x < -0.02f32 && s.to_sun.y > 0.0f32 { c.field(s.to_sun, mut s.field) } else {
+            s.field.clear()
+            for _i in 0..s.open.len() { s.field.push(0.0f32) }
+        }
+        s.bounce.shine(c, s.field, s.to_sun, s.sun)
+        let mean: f32 = 0.0f32
+        for i in 0..s.open.len() { mean = mean + s.open[i] }
+        window = window.add(s.sky.scale(mean / std.f32.max(s.open.len().to_f32(), 1.0f32) * c.slit / c.pitch))
+        // Red for the light on surfaces, blue for the beams, which need it smoother, and green for the open cuts.
+        let img = empty(c.columns, c.rows)
+        let w = c.columns.to_u64()
+        let h = c.rows.to_u64()
+        let soft: Vec<f32> = Vec.filled(s.field.len(), 0.0f32)
+        smooth(s.field, w, h, mut soft)
+        for i in 0..s.field.len() {
+            img.pixels[i * 4u64] = byte(s.field[i])
+            img.pixels[i * 4u64 + 1u64] = byte(s.open[i])
+            img.pixels[i * 4u64 + 2u64] = byte(soft[i])
+            img.pixels[i * 4u64 + 3u64] = 255u8
+        }
+        let _ = fletch_2d.update_texture(s.field_map, img)
+    }
+    let change: f32 = 0.0f32
+    for _k in 0..passes { change = s.bounce.pass(window) }
+    let n = sunreel.FACE
+    let faces = empty(n * 3u32, n * 4u32)
+    s.most_face = strongest(s.bounce.arrives, (n * n * 6u32).to_u64())
+    for f in 0..6u32 {
+        for y in 0..n {
+            for x in 0..n { put_light(mut faces, (f % 3u32) * n + x, (f / 3u32) * n + y, s.bounce.arrives[((f * n + y) * n + x).to_u64()], s.most_face) }
+        }
+    }
+    let _ = fletch_2d.update_texture(s.face_map, faces)
+    let air = empty(sunreel.AIR_X * sunreel.AIR_Z, sunreel.AIR_Y * 12u32)
+    s.most_air = strongest(s.bounce.air, s.bounce.air.len())
+    for z in 0..sunreel.AIR_Z {
+        for y in 0..sunreel.AIR_Y {
+            for x in 0..sunreel.AIR_X {
+                for a in 0..6u32 {
+                    let at = (((z * sunreel.AIR_Y + y) * sunreel.AIR_X + x) * 6u32 + a).to_u64()
+                    put_light(mut air, z * sunreel.AIR_X + x, a * sunreel.AIR_Y + y, s.bounce.air[at], s.most_air)
+                }
+            }
+        }
+    }
+    let _ = fletch_2d.update_texture(s.air_map, air)
+    change
+}
+
+/// The average over 3 x 3 cells.
+priv fn smooth(from: [f32], w: u64, h: u64, mut out: Vec<f32>) {
+    for y in 0..h {
+        let up = if y > 0u64 { y - 1u64 } else { y }
+        let low = if y + 1u64 < h { y + 1u64 } else { y }
+        for x in 0..w {
+            let l = if x > 0u64 { x - 1u64 } else { x }
+            let r = if x + 1u64 < w { x + 1u64 } else { x }
+            out[y * w + x] = (from[up * w + l] + from[up * w + x] + from[up * w + r] + from[y * w + l] + from[y * w + x] + from[y * w + r] + from[low * w + l] + from[low * w + x] + from[low * w + r]) / 9.0f32
+        }
+    }
+}
+
+/// Like an eye that gets used to the dark, but only partly.
+pub fn Show.exposure(s: view Show) -> f32 {
+    let (_, all) = s.bounce.mean()
+    std.f32.min(0.95f32 * std.f32.pow(std.f32.max(all, 1e-4f32), -0.62f32), 40.0f32)
+}
+
+/// Draws the room. `haze` is how much of the light the air scatters on each metre.
+pub fn Show.draw(s: view Show, cam: fletch_3d.Camera3D, exposure: f32, haze: f32) needs { fletch_2d.Draw, fletch_3d.Draw3D } {
+    // A sun below the ground sends nothing, but its shadow still needs a direction.
+    let to_sun = math.Vec3.new(s.to_sun.x, std.f32.max(s.to_sun.y, 0.02f32), s.to_sun.z).normalize_or_zero()
+    let same_place = math.Mat4.IDENTITY
+    let centre = math.Vec3.new(s.plan.wide * 0.5f32, s.plan.high * 0.5f32, s.plan.deep * 0.5f32)
+    let reach = centre.length() + 2.0f32 * THICK
+    let shadow = fletch_3d.ShadowConfig.ortho_for_light(to_sun, centre, reach, 0.5f32, reach * 2.0f32 + 8.0f32, 2048u32, 0.0012f32, 1.0f32)
+    // The softer shadow only comes with two cascades. Both cover the same room here.
+    let both = fletch_3d.CsmShadowConfig { cascade0: shadow.clone(), cascade1: shadow.clone(), split_dist: 100.0f32, pcss_radius: 5.0f32, enabled: true }
+    for pass in 0..2u32 {
+        fletch_3d.begin_shadow_cascade_3d(pass, both)
+        for i in 0..s.parts.len() {
+            let p = s.parts[i]
+            if p.casts { fletch_3d.draw_mesh_gpu(p.mesh, same_place, p.tex, fletch_core.WHITE) }
+        }
+        fletch_3d.end_shadow_pass_3d()
+    }
+
+    let full = fletch_core.RectF.new(0.0f32, 0.0f32, s.scene.width.to_f32(), s.scene.height.to_f32())
+    fletch_2d.begin_texture_mode(s.scene)
+    fletch_2d.clear_background(fletch_core.BLACK)
+    fletch_3d.begin_mode_3d(cam)
+    fletch_3d.set_light_3d(fletch_3d.DirLight { dir: to_sun, color: fletch_core.WHITE, ambient: 0.0f32, intensity: 1.0f32 })
+    let _ = fletch_3d.set_shader_3d_texture_slot(s.shader, 0u32, s.field_map)
+    let _ = fletch_3d.set_shader_3d_texture_slot(s.shader, 1u32, s.face_map)
+    let _ = fletch_3d.set_shader_3d_texture_slot(s.shader, 2u32, s.air_map)
+    let _ = fletch_3d.set_shader_3d_vec4(s.shader, "sun", math.Vec4.new(s.sun.x, s.sun.y, s.sun.z, 0.0f32))
+    let _ = fletch_3d.set_shader_3d_vec4(s.shader, "ray", math.Vec4.new(s.to_sun.x, s.to_sun.y, s.to_sun.z, haze))
+    let _ = fletch_3d.set_shader_3d_vec4(s.shader, "sky", math.Vec4.new(s.sky.x, s.sky.y, s.sky.z, 1.0f32))
+    let _ = fletch_3d.set_shader_3d_vec4(s.shader, "scale", math.Vec4.new(s.most_face, s.most_air, 1.0f32, 0.0f32))
+    if s.screen is .Some(c) {
+        let _ = fletch_3d.set_shader_3d_vec4(s.shader, "grid", math.Vec4.new(c.pitch, c.row, if s.to_sun.x < -0.02f32 { sunreel.shift(s.to_sun, c.is_flat).0 * c.gap } else { 0.0f32 }, c.slit))
+        let _ = fletch_3d.set_shader_3d_vec4(s.shader, "cells", math.Vec4.new(c.columns.to_f32(), c.rows.to_f32(), if c.is_flat { 1.0f32 } else { 0.0f32 }, s.paper))
+    } else {
+        let _ = fletch_3d.set_shader_3d_vec4(s.shader, "grid", math.Vec4.new(1.0f32, 1.0f32, 0.0f32, 0.0f32))
+        let _ = fletch_3d.set_shader_3d_vec4(s.shader, "cells", math.Vec4.new(0.0f32, 0.0f32, 0.0f32, s.paper))
+    }
+    fletch_3d.begin_shader_mode_3d(s.shader, 0.0f32)
+    for i in 0..s.parts.len() {
+        let p = s.parts[i]
+        fletch_3d.draw_mesh_gpu(p.mesh, same_place, p.tex, fletch_core.WHITE)
+    }
+    fletch_3d.end_shader_mode_3d()
+    fletch_3d.end_mode_3d()
+    fletch_2d.end_texture_mode()
+
+    let lit = fletch_2d.render_texture_color(s.scene)
+    let half = fletch_core.RectF.new(0.0f32, 0.0f32, s.glow_a.width.to_f32(), s.glow_a.height.to_f32())
+    let quarter = fletch_core.RectF.new(0.0f32, 0.0f32, s.glow_b.width.to_f32(), s.glow_b.height.to_f32())
+    fletch_2d.begin_texture_mode(s.glow_a)
+    fletch_2d.clear_background(fletch_core.BLACK)
+    fletch_2d.draw_postfx(fletch_2d.PostFxPass.dual_kawase_down(1.2f32 / exposure, 0.4f32 / exposure, 1.35f32), lit, half, 0.0f32)
+    fletch_2d.end_texture_mode()
+    fletch_2d.begin_texture_mode(s.glow_b)
+    fletch_2d.clear_background(fletch_core.BLACK)
+    fletch_2d.draw_postfx(fletch_2d.PostFxPass.dual_kawase_down(0.0f32, 0.0f32, 1.55f32), fletch_2d.render_texture_color(s.glow_a), quarter, 0.0f32)
+    fletch_2d.end_texture_mode()
+
+    fletch_2d.clear_background(fletch_core.BLACK)
+    fletch_2d.draw_postfx(fletch_2d.PostFxPass.agx(exposure, 1.32f32, 2.2f32, 1.28f32), lit, full, 0.0f32)
+    fletch_2d.begin_blend_mode(.Additive)
+    fletch_2d.draw_postfx(fletch_2d.PostFxPass.dual_kawase_up(0.05f32 * exposure, 1.55f32), fletch_2d.render_texture_color(s.glow_b), full, 0.0f32)
+    fletch_2d.end_blend_mode()
+}
+
+/// A camera at `eye` that looks at `target`. `fov` is how many degrees it sees from bottom to top.
+pub fn look(eye: math.Vec3, target: math.Vec3, fov: f32) -> fletch_3d.Camera3D {
+    fletch_3d.Camera3D {
+        position: eye,
+        target: target,
+        up: math.Vec3.Y,
+        fovy: fov,
+        projection: .Perspective,
+        z_near: 0.1f32,
+        z_far: 60.0f32,
+    }
+}

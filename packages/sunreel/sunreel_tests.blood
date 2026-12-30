@@ -100,3 +100,13 @@ test "three words at three hours" {
     let .Some(s) = ROOM.screen(m, p, Wish { pitch: 0.016f32, row: 0.008f32, scatter: true, thin: 0.01f32, thick: 0.12f32 }) else { assert false; return }
     for k in 0..3u32 { assert likeness(s, p, k, s.places[k.to_u64()], m[k.to_u64()].to_sun) > 0.9f32 }
 }
+
+test "light in a closed white box adds up" {
+    // Every patch gets 1 straight from outside and passes on half of what arrives. In the end each gets 1 more by bounces.
+    let nothing = Things { pos: [], idx: [], ink: [] }
+    let b = Bounce.new(Space { wide: 4.0f32, high: 3.0f32, deep: 5.0f32, from: 0.0f32, to: 0.0f32, sill: 0.0f32, top: 0.0f32 }, nothing, math.Vec3.splat(0.5f32), math.Vec3.splat(0.5f32))
+    for i in 0..b.direct.len() { b.direct[i] = math.Vec3.ONE }
+    for _k in 0..30u32 { let _ = b.pass(math.Vec3.ZERO) }
+    for i in 0..b.arrives.len() { assert std.f32.abs(b.arrives[i].y - 1.0f32) < 0.01f32 }
+    for i in 0..b.air.len() { assert std.f32.abs(b.air[i].x - 2.0f32 * 0.5f32) < 0.01f32 }
+}

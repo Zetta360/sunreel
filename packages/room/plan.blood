@@ -82,18 +82,6 @@ pub fn Thing.new(kind: Kind, x: f32, z: f32, turn: f32) -> Thing {
     Thing { kind: kind, x: x, z: z, turn: turn, y: 0.0f32, wide: size.x, high: size.y, deep: size.z, main: main, accent: accent }
 }
 
-/// Where the room is and on which day. That decides where the sun goes.
-@derive(Copy)
-pub struct Place {
-    /// Degrees, south is negative.
-    pub latitude: f32
-    /// How far north the sun stands on that day, in degrees: 23.4 in June, 0 in March and September, -23.4 in December.
-    pub tilt: f32
-    /// The first and the last full hour to show, where 12 is when the sun stands highest.
-    pub first_hour: u32
-    pub last_hour: u32
-}
-
 pub struct Plan {
     pub wide: f32
     pub deep: f32
@@ -105,13 +93,14 @@ pub struct Plan {
     /// Window and door frames, and the door itself.
     pub frames: u32 = 0xFAF8F3u32
     pub doors: u32 = 0xC9A67Eu32
-    pub place: Place = Place { latitude: 45.0f32, tilt: 12.0f32, first_hour: 8u32, last_hour: 19u32 }
+    /// The windows are for sun screens and have a single pane.
+    pub is_screen: bool = false
 }
 
 pub const THICK: f32 = 0.25f32
 /// More windows would need more room in the shader.
 pub const MOST_WINDOWS: u64 = 4u64
-const FRAME: f32 = 0.05f32
+pub const FRAME: f32 = 0.05f32
 
 /// How long a wall is on the inside.
 pub fn Plan.length(p: view Plan, wall: Wall) -> f32 {
@@ -122,7 +111,6 @@ pub fn Plan.length(p: view Plan, wall: Wall) -> f32 {
 pub fn Plan.problem(p: view Plan) -> Option<str> {
     if !(p.wide >= 1.0f32 && p.wide <= 20.0f32 && p.deep >= 1.0f32 && p.deep <= 20.0f32) { return .Some("a room is 1 to 20 metres wide and deep") }
     if !(p.high >= 1.5f32 && p.high <= 10.0f32) { return .Some("a room is 1.5 to 10 metres high") }
-    if p.place.first_hour >= p.place.last_hour || p.place.last_hour > 24u32 { return .Some("the last hour comes after the first, and by 24") }
     let windows: u64 = 0u64
     for i in 0..p.openings.len() {
         let o = p.openings[i]
@@ -143,36 +131,6 @@ pub fn Plan.problem(p: view Plan) -> Option<str> {
         if !(t.x > 0.0f32 && t.x < p.wide && t.z > 0.0f32 && t.z < p.deep && t.y >= 0.0f32 && t.y < p.high) { return .Some("a thing stands outside the room") }
     }
     .None
-}
-
-@overflow(wrap)
-priv fn stir(h: u32, x: u32) -> u32 {
-    let k = (h ^ x) * 0x01000193u32
-    k ^ (k >> 15u32)
-}
-
-/// A number that changes with everything the light depends on. The light file carries it, so that the light of another
-/// room is noticed.
-pub fn Plan.mark(p: view Plan) -> u32 {
-    let h: u32 = 0x811C9DC5u32
-    let sizes: [f32; 5] = [p.wide, p.deep, p.high, p.place.latitude, p.place.tilt]
-    for i in 0..5u64 { h = stir(h, std.f32.to_bits(sizes[i])) }
-    let words: [u32; 6] = [p.walls, p.floor, p.frames, p.doors, p.place.first_hour, p.place.last_hour]
-    for i in 0..6u64 { h = stir(h, words[i]) }
-    for i in 0..p.openings.len() {
-        let o = p.openings[i]
-        h = stir(stir(h, if o.kind == .Window { 1u32 } else { 2u32 }), match o.wall { .North => 0u32, .South => 1u32, .West => 2u32, .East => 3u32 })
-        let n: [f32; 4] = [o.from, o.wide, o.sill, o.high]
-        for k in 0..4u64 { h = stir(h, std.f32.to_bits(n[k])) }
-    }
-    for i in 0..p.things.len() {
-        let t = p.things[i]
-        let kind = match t.kind { .Sofa => 0u32, .Armchair => 1u32, .Table => 2u32, .Rug => 3u32, .Bookshelf => 4u32, .Plant => 5u32, .Vase => 6u32 }
-        h = stir(stir(stir(h, kind), t.main), t.accent)
-        let n: [f32; 7] = [t.x, t.z, t.turn, t.y, t.wide, t.high, t.deep]
-        for k in 0..7u64 { h = stir(h, std.f32.to_bits(n[k])) }
-    }
-    h
 }
 
 /// A point on the inside of a wall, `along` it and `up`, moved `out` of the room.

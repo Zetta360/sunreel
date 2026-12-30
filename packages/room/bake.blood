@@ -1,6 +1,6 @@
 namespace room
 
-// Hands the room to the light calculation and packs the answer.
+// What the bounced light needs to know about the colours of the room.
 
 priv fn linear(b: u8) -> f32 {
     let c = b.to_f32() / 255.0f32
@@ -8,7 +8,7 @@ priv fn linear(b: u8) -> f32 {
 }
 
 /// The average colour of one zone of a picture.
-priv fn average(img: view image.Image, zone: u32, zones: u32) -> math.Vec3 {
+pub fn average(img: view image.Image, zone: u32, zones: u32) -> math.Vec3 {
     let wide = img.w / zones
     let sum = math.Vec3.ZERO
     for y in 0..img.h {
@@ -18,96 +18,4 @@ priv fn average(img: view image.Image, zone: u32, zones: u32) -> math.Vec3 {
         }
     }
     sum.scale(1.0f32 / (wide * img.h).to_f32())
-}
-
-/// How far from its surface the light of a corner is worked out.
-const OFF: f32 = 0.004f32
-
-/// For every corner a small step towards the middle of its triangles. Exactly on the edge, where one piece touches
-/// another, half of the directions would start inside the other piece.
-priv fn Part.inwards(p: view Part) -> Vec<math.Vec3> {
-    let sum: Vec<math.Vec3> = Vec.filled(p.pos.len(), math.Vec3.ZERO)
-    let count: Vec<f32> = Vec.filled(p.pos.len(), 0.0f32)
-    for t in 0..(p.idx.len() / 3u64) {
-        let a = p.idx[t * 3u64].to_u64()
-        let b = p.idx[t * 3u64 + 1u64].to_u64()
-        let c = p.idx[t * 3u64 + 2u64].to_u64()
-        let middle = p.pos[a].add(p.pos[b]).add(p.pos[c]).scale(1.0f32 / 3.0f32)
-        let corners: [u64; 3] = [a, b, c]
-        for k in 0..3u64 {
-            sum[corners[k]] = sum[corners[k]].add(middle.sub(p.pos[corners[k]]))
-            count[corners[k]] = count[corners[k]] + 1.0f32
-        }
-    }
-    for v in 0..sum.len() {
-        if count[v] == 0.0f32 { continue }
-        let step = sum[v].scale(0.5f32 / count[v])
-        let long = step.length()
-        sum[v] = if long > OFF { step.scale(OFF / long) } else { step }
-    }
-    sum
-}
-
-/// The room as the light calculation wants it. `used` says which spots the renderer reads.
-pub fn Plan.model(plan: view Plan, mut used: Vec<bool>) -> daylight.Model {
-    let w = LIGHT_W
-    let h = LIGHT_H
-    let m = daylight.Model { pos: [], idx: [], on_map: [], ink: [], inks: [], map_w: w, map_h: h, spots: [] }
-    for y in 0..h {
-        for x in 0..w {
-            let (p, n) = plan.map_spot(x, y)
-            // The rug lies on the floor and uses its light, so the floor asks from above the rug.
-            m.spots.push(daylight.Spot { at: p.add(n.scale(if n.y > 0.5f32 { 0.02f32 } else { 0.004f32 })), facing: n })
-            used.push(true)
-        }
-    }
-    let parts = plan.scene()
-    for i in 0..parts.len() {
-        if parts[i].is_outside { continue }
-        let zones = parts[i].paint.zones()
-        let first_ink = m.inks.len().to_u32()
-        let img = plan.picture(parts[i], 256u32)
-        for z in 0..zones { m.inks.push(average(img, z, zones)) }
-        let first = m.pos.len().to_u32()
-        let inwards = parts[i].inwards()
-        for v in 0..parts[i].pos.len() {
-            let on_map = parts[i].on_map[v]
-            m.pos.push(parts[i].pos[v])
-            m.on_map.push(if on_map.x > daylight.OWN_LIGHT { math.Vec2.new(on_map.x * w.to_f32(), on_map.y * h.to_f32()) } else { on_map })
-            m.spots.push(daylight.Spot { at: parts[i].pos[v].add(parts[i].nrm[v].scale(OFF)).add(inwards[v]), facing: parts[i].nrm[v] })
-            used.push(on_map.x <= daylight.OWN_LIGHT)
-        }
-        for t in 0..(parts[i].idx.len() / 3u64) {
-            for k in 0..3u64 { m.idx.push(first + parts[i].idx[t * 3u64 + k]) }
-            let u = std.f32.fract(parts[i].uv[parts[i].idx[t * 3u64].to_u64()].x)
-            m.ink.push((first_ink + std.num.min((u * zones.to_f32()).to_u32(), zones - 1u32)).to_u8())
-        }
-    }
-    m
-}
-
-/// How the calculation went.
-@derive(Copy)
-pub struct Report {
-    pub spots: u64
-    pub triangles: u64
-    /// By how much the last bounce still changed the light. More bounces help if this is above 0.001.
-    pub change: f32
-}
-
-/// Works out the light of the room for all its hours. The answer is the light file, for `Book.read`.
-pub fn Plan.light(plan: view Plan, effort: daylight.Effort) -> (Vec<u8>, Report) needs { std.tasks.Tasks } fails { LoadError } {
-    plan.light_later(effort, 0.0f32)?
-}
-
-/// The same with every sun `later` hours later, to check what lies between the full hours.
-pub fn Plan.light_later(plan: view Plan, effort: daylight.Effort, later: f32) -> (Vec<u8>, Report) needs { std.tasks.Tasks } fails { LoadError } {
-    if plan.problem() is .Some(why) { fail LoadError.BadPlan { why: why } }
-    let used: Vec<bool> = []
-    let m = plan.model(mut used)
-    let hours = plan.sun_hours()
-    let suns: Vec<math.Vec3> = []
-    for k in 0..hours.len() { suns.push(plan.place.day(hours[k].to_f32() + later).to_sun) }
-    let a = m.solve(suns, effort)
-    (pack(a.light, used, hours, plan.mark()), Report { spots: m.spots.len(), triangles: m.idx.len() / 3u64, change: a.change })
 }

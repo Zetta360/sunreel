@@ -1,0 +1,244 @@
+namespace sunreel_web
+
+/// Lives from one frame to the next.
+struct Held {
+    canvas: fletch_web.WebGpuPassHandle
+    show: room.Show
+    /// In how many whole frames the browser got the pictures of the surfaces. Up to 2.
+    kept: u32
+    latitude: f64
+    longitude: f64
+    facing: f32
+    moments: Vec<f64>
+    sun: sunreel.Sun
+    change: f32
+    eye: f32
+}
+
+/// Fletch hands every picture over again with every frame, up to 31 MB here. This gives one up and says in the same
+/// place that the browser still has it.
+priv fn stands_for(id: fletch_core.TextureId, srgb: bool) -> fletch_core.TextureId needs { fletch_2d.Draw, fletch_web.FrameControl } {
+    if !fletch_2d.unload_texture(id) { return id }
+    fletch_web.FrameControl.reuse_cached_texture(id.width, id.height, srgb)
+}
+
+priv fn keep_paint(mut r: room.Show) needs { fletch_2d.Draw, fletch_web.FrameControl } {
+    let stripes = fletch_core.TextureId.NONE
+    for i in 0..r.parts.len() {
+        let paint = r.parts[i].paint
+        if paint == .Stripes && stripes != fletch_core.TextureId.NONE {
+            r.parts[i].tex = stripes
+            continue
+        }
+        let new = stands_for(r.parts[i].tex, true)
+        room.settle(new, paint)
+        r.parts[i].tex = new
+        if paint == .Stripes { stripes = new }
+    }
+}
+
+/// The room of the page. The window is in the west wall of the plan, whichever way that looks in the real world.
+priv fn room_with(wide: f32, high: f32, sill: f32, away: f32) -> room.Plan {
+    let deep: f32 = std.f32.max(wide + 2.4f32, 5.2f32)
+    let p = room.Plan { wide: away, deep: deep, high: std.f32.max(sill + high + 0.3f32, 2.8f32), openings: [], things: [], is_screen: true, walls: 0xEDE6DAu32, floor: 0x9C7048u32, frames: 0x4A3A2Cu32 }
+    p.openings.push(room.Opening.window(.West, (deep - wide) * 0.5f32, wide, sill, high))
+    // Everything keeps out of the way between the window and the wall behind the room.
+    let chair = room.Thing.new(.Armchair, away - 0.85f32, deep - 0.75f32, 215.0f32)
+    chair.main = 0xA4553Au32
+    chair.accent = 0xB9694Au32
+    let rug = room.Thing.new(.Rug, away * 0.5f32, deep * 0.5f32, 90.0f32)
+    rug.wide = std.f32.min(deep * 0.62f32, 3.4f32)
+    rug.deep = away * 0.5f32
+    let table = room.Thing.new(.Table, away - 1.75f32, deep - 0.55f32, 0.0f32)
+    table.wide = 0.5f32
+    table.deep = 0.5f32
+    let vase = room.Thing.new(.Vase, away - 1.75f32, deep - 0.55f32, 0.0f32)
+    vase.y = table.high
+    vase.main = 0xD8CFC0u32
+    let plant = room.Thing.new(.Plant, away - 0.45f32, 0.45f32, 0.0f32)
+    p.things.push(rug)
+    p.things.push(chair)
+    p.things.push(table)
+    p.things.push(vase)
+    p.things.push(plant)
+    p
+}
+
+/// Builds the room with an empty window. `numbers` are the width, height and sill of the window and how far away the wall
+/// behind the room is, in metres. Returns 0 if that failed, and otherwise what all others want as `held`.
+@export("sunreel_open")
+pub fn sunreel_open(w: u32, h: u32, texture: u32, numbers: [f32]) -> u64 {
+    if w < 4u32 || h < 4u32 || w > 4096u32 || h > 4096u32 || texture < 64u32 || texture > 2048u32 || numbers.len() != 4u64 { return 0u64 }
+    let canvas = fletch_web.WebGpuPassHandle.new(w, h)
+    provide { fletch_web.GpuPassCanvasFromHandle(canvas) } {
+        fletch_web.FrameControl.enable_gpu_meshes()
+        try {
+            let r = room.Show.load(room_with(numbers[0], numbers[1], numbers[2], numbers[3]), w, h, 1u32, texture)?
+            std.hot.box_new(move Held { canvas: canvas, show: r, kept: 0u32, latitude: 0.0, longitude: 0.0, facing: 0.0f32, moments: [], sun: sunreel.Sun { height: 0.0, azimuth: 0.0 }, change: 0.0f32, eye: 0.0f32 })
+        } catch { _ => 0u64 }
+    }
+}
+
+/// Works out a screen and hangs it into the window. `place` is latitude, longitude and where the window looks in degrees
+/// from north over east. `moments` are days since noon of 1 January 2000 in UTC, one for each picture. `pictures` holds
+/// `pw` x `ph` bytes for each. `wish` is pitch and row in metres, 1 to scatter light between the pictures, and the least
+/// and the largest gap in metres. Returns 1, or 0 if there is no such screen. Then the old one stays.
+@export("sunreel_design")
+pub fn sunreel_design(held: u64, place: [f64], moments: [f64], pw: u32, ph: u32, pictures: [u8], wish: [f32]) -> u32 {
+    if place.len() != 3u64 || wish.len() != 5u64 || moments.len() == 0u64 || pw == 0u32 || ph == 0u32 || pictures.len() != (pw * ph).to_u64() * moments.len() { return 0u32 }
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let answer: u32 = 0u32
+    let all: Vec<sunreel.Moment> = []
+    for k in 0..moments.len() { all.push(sunreel.Moment { to_sun: sunreel.sun_at(moments[k], place[0], place[1]).seen_from(place[2]), picture: k.to_u32() }) }
+    let p = sunreel.Pictures { w: pw, h: ph, px: Vec.with_capacity(pictures.len()) }
+    for i in 0..pictures.len() { p.px.push(pictures[i]) }
+    let screen = h.show.space.screen(all, p, sunreel.Wish { pitch: wish[0], row: wish[1], scatter: wish[2] > 0.5f32, thin: wish[3], thick: wish[4] })
+    if screen is .Some(_) {
+        answer = 1u32
+        h.latitude = place[0]
+        h.longitude = place[1]
+        h.facing = place[2].to_f32()
+        h.moments.clear()
+        for k in 0..moments.len() { h.moments.push(moments[k]) }
+        provide { fletch_web.GpuPassCanvasFromHandle(h.canvas) } { h.show.hang(move screen) }
+    }
+    let _ = std.hot.try_box_put<Held>(held, move h)
+    answer
+}
+
+/// Numbers about the room and its screen: height and azimuth of the sun, change of the light, exposure, how many patches
+/// and looks, gap, slit, columns, rows, strips, 1 if slits lie flat. Then for each picture: surface (0 back, 1 floor,
+/// 2 left, 3 right), its middle and half of its width and height.
+@export("sunreel_facts")
+pub fn sunreel_facts(held: u64, mut out: [f32]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let v: Vec<f32> = []
+    v.push(h.sun.height.to_f32())
+    v.push(h.sun.azimuth.to_f32())
+    v.push(h.change)
+    v.push(h.eye)
+    let (patches, looks) = h.show.bounce.count()
+    v.push(patches.to_f32())
+    v.push(looks.to_f32())
+    if h.show.screen is .Some(s) {
+        v.push(s.gap)
+        v.push(s.slit)
+        v.push(s.columns.to_f32())
+        v.push(s.rows.to_f32())
+        v.push(s.strips.to_f32())
+        v.push(if s.is_flat { 1.0f32 } else { 0.0f32 })
+        for k in 0..s.places.len() {
+            let p = s.places[k]
+            v.push(match p.on { .Back => 0.0f32, .Floor => 1.0f32, .Left => 2.0f32, .Right => 3.0f32 })
+            v.push(p.middle.x)
+            v.push(p.middle.y)
+            v.push(p.middle.z)
+            v.push(p.half_w)
+            v.push(p.half_h)
+        }
+    }
+    let n = std.num.min(v.len(), out.len())
+    for i in 0..n { out[i] = v[i] }
+    let _ = std.hot.try_box_put<Held>(held, move h)
+    n.to_u32()
+}
+
+/// Gives the picture another size. Returns 0 if that is not possible.
+@export("sunreel_resize")
+pub fn sunreel_resize(held: u64, w: u32, h: u32) -> u32 {
+    if w < 4u32 || h < 4u32 || w > 4096u32 || h > 4096u32 { return 0u32 }
+    let .Some(k) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    provide { fletch_web.GpuPassCanvasFromHandle(k.canvas) } {
+        fletch_web.FrameControl.resize(w, h)
+        k.show.resize(w, h, 1u32)
+    }
+    let _ = std.hot.try_box_put<Held>(held, move k)
+    1u32
+}
+
+@export("sunreel_close")
+pub fn sunreel_close(held: u64) {
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return }
+    h.canvas.destroy()
+    let _ = std.hot.try_box_drop<Held>(held)
+}
+
+/// One picture. With `passes` above 0 the sun moves to the moment `days` and the light bounces so many more times. Returns 1, or 10 and up for the first list that did not fit.
+@export("sunreel_frame")
+pub fn sunreel_frame(
+    held: u64,
+    eye_x: f32, eye_y: f32, eye_z: f32,
+    at_x: f32, at_y: f32, at_z: f32,
+    fov: f32, days: f64, passes: u32, brighter: f32, haze: f32,
+    mut out_v3: [fletch_web.WebVertex3D],
+    mut out_i3: [u32],
+    mut out_d3: [fletch_web.WebDraw3DItem],
+    mut out_u3: [fletch_web.WebUniforms3D],
+    mut out_v2: [fletch_web.WebVertex2D],
+    mut out_i2: [u32],
+    mut out_d2: [fletch_web.WebDraw2DItem],
+    mut out_tex_desc: [fletch_web.WebTexUpload],
+    mut out_tex_px: [u8],
+    mut out_hdr: fletch_web.WebSceneHeader,
+    mut out_shadow_d3: [fletch_web.WebDraw3DExItem],
+    mut out_d3_ex: [fletch_web.WebDraw3DExItem],
+    mut out_inst: [fletch_web.WebInstance3D],
+    mut out_d2_ex: [fletch_web.WebDraw2DExItem],
+    mut out_rt_desc: [fletch_web.WebRtDesc],
+    mut out_postfx: [fletch_web.WebPostFxCmd],
+    mut out_env: fletch_web.WebEnvShadowUniforms,
+    mut out_sky: fletch_web.WebSkyboxUniforms,
+    mut out_ext_hdr: fletch_web.WebM15ExtHeader,
+    mut out_ext3d: fletch_web.WebExt3DUniforms,
+    mut out_c3d_descs: [fletch_web.WebShader3DDesc],
+    mut out_c3d_draws: [fletch_web.WebShader3DDraw],
+    mut out_c3d_src: [u8],
+    mut out_mesh_descs: [fletch_web.WebMeshDesc],
+    mut out_mesh_verts: [fletch_web.WebVertex3D],
+    mut out_mesh_indices: [u32],
+    mut out_mesh_counts: [u32],
+    mut out_v3_tangs: [f32],
+    mut out_tang_descs: [u32],
+    mut out_tangs: [f32],
+    mut out_tang_counts: [u32],
+) -> u32 {
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let cam = room.look(math.Vec3.new(eye_x, eye_y, eye_z), math.Vec3.new(at_x, at_y, at_z), fov)
+    let answer: u32 = 1u32
+    let done = false
+    provide { fletch_web.GpuPassCanvasFromHandle(h.canvas) } {
+        fletch_web.FrameControl.reset_frame()
+        if h.kept == 1u32 { keep_paint(mut h.show) }
+        if passes > 0u32 {
+            h.sun = sunreel.sun_at(days, h.latitude, h.longitude)
+            h.change = h.show.shine(h.sun, h.facing, passes)
+        }
+        // The eye takes a moment to get used to new light.
+        let want = h.show.exposure() * brighter
+        h.eye = if h.eye == 0.0f32 { want } else { h.eye * std.f32.pow(want / h.eye, 0.12f32) }
+        if passes > 6u32 { h.eye = want }
+        h.show.draw(cam, h.eye, haze)
+        if fletch_web.FrameControl.export_gpu_meshes(mut out_mesh_descs, mut out_mesh_verts, mut out_mesh_indices, mut out_mesh_counts) != 1u32 {
+            answer = 10u32
+        } else if fletch_web.FrameControl.export_frame(mut out_v3, mut out_i3, mut out_d3, mut out_u3, mut out_v2, mut out_i2, mut out_d2, mut out_tex_desc, mut out_tex_px, mut out_hdr) != 1u32 {
+            answer = 11u32
+        } else if fletch_web.FrameControl.export_m15_ext(mut out_shadow_d3, mut out_d3_ex, mut out_inst, mut out_d2_ex, mut out_rt_desc, mut out_postfx, mut out_env, mut out_sky, mut out_ext_hdr) != 1u32 {
+            answer = 12u32
+        } else if fletch_web.FrameControl.export_custom_shaders_3d(mut out_c3d_descs, mut out_c3d_draws, mut out_c3d_src) != 1u32 {
+            answer = 13u32
+        } else if fletch_web.FrameControl.export_tangents_3d(mut out_v3_tangs, mut out_tang_descs, mut out_tangs, mut out_tang_counts) != 1u32 {
+            answer = 14u32
+        } else {
+            let _ = fletch_web.FrameControl.export_ext_3d(mut out_ext3d)
+            done = true
+        }
+    }
+    if done {
+        h.kept = std.num.min(h.kept + 1u32, 2u32)
+    }
+    let _ = std.hot.try_box_put<Held>(held, move h)
+    answer
+}
+
+/// Where the web build starts from.
+pub fn root() {}

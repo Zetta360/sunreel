@@ -120,36 +120,92 @@ priv fn Space.holds(s: Space, p: math.Vec3) -> bool {
     p.x >= -e && p.x <= s.wide + e && p.y >= -e && p.y <= s.high + e && p.z >= -e && p.z <= s.deep + e
 }
 
-/// The largest picture of this shape that the light of the window can draw at once, and None if there is no good place.
-pub fn Space.fit(s: Space, to_sun: math.Vec3, shape: f32) -> Option<Place> {
+/// Whether a picture of this size around `p` gets all of its light through the window.
+priv fn Space.reaches(s: Space, to_sun: math.Vec3, on: Surface, p: math.Vec3, half_w: f32, half_h: f32) -> bool {
+    for c in 0..4u32 {
+        let q = p.add(on.right().scale(if c % 2u32 == 0u32 { half_w } else { -half_w })).add(on.up().scale(if c < 2u32 { half_h } else { -half_h }))
+        let (y, z) = came_from(q, to_sun)
+        if !s.holds(q) || !s.is_open(y, z, to_sun, EDGE) { return false }
+    }
+    true
+}
+
+/// The largest picture of this shape that the light of the window can draw on `on` at once, and None if it would be
+/// smaller than 24 cm.
+pub fn Space.fit(s: Space, to_sun: math.Vec3, shape: f32, on: Surface) -> Option<Place> {
     if to_sun.x > -0.05f32 || to_sun.y < 0.01f32 { return .None }
     let best: Option<Place> = .None
-    let best_score: f32 = 0.0f32
+    let most: f32 = 0.12f32
     for a in 1..24u32 {
         for b in 1..24u32 {
-            let y = s.sill + (s.top - s.sill) * a.to_f32() / 24.0f32
-            let z = s.from + (s.to - s.from) * b.to_f32() / 24.0f32
-            let (on, p) = s.lands(y, z, to_sun)
-            let right = on.right()
-            let up = on.up()
+            let (at, p) = s.lands(s.sill + (s.top - s.sill) * a.to_f32() / 24.0f32, s.from + (s.to - s.from) * b.to_f32() / 24.0f32, to_sun)
+            if at != on { continue }
             let small: f32 = 0.0f32
             let large: f32 = 4.0f32
             for _k in 0..9u32 {
                 let half = (small + large) * 0.5f32
-                let fits = true
-                for c in 0..4u32 {
-                    let q = p.add(right.scale(if c % 2u32 == 0u32 { half * shape } else { -half * shape })).add(up.scale(if c < 2u32 { half } else { -half }))
-                    let (qy, qz) = came_from(q, to_sun)
-                    if !s.holds(q) || !s.is_open(qy, qz, to_sun, EDGE) { fits = false; break }
-                }
-                if fits { small = half } else { large = half }
+                if s.reaches(to_sun, on, p, half * shape, half) { small = half } else { large = half }
             }
-            // A picture on a wall is easier to read than one on the floor.
-            let score = small * (if on == .Floor { 0.6f32 } else { 1.0f32 })
-            if score > best_score + 0.002f32 { best_score = score; best = .Some(Place { on: on, middle: p, half_w: small * shape, half_h: small }) }
+            if small > most + 0.002f32 { most = small; best = .Some(Place { on: on, middle: p, half_w: small * shape, half_h: small }) }
         }
     }
-    if best_score < 0.12f32 { .None } else { best }
+    best
+}
+
+/// Moves a picture to the middle of where it can be.
+priv fn Space.centre(s: Space, to_sun: math.Vec3, p: Place) -> Place {
+    let out = p
+    for k in 0..6u32 {
+        let way = if k % 2u32 == 0u32 { p.on.right() } else { p.on.up() }
+        let ends: [f32; 2] = [0.0f32, 0.0f32]
+        for e in 0..2u64 {
+            let near: f32 = 0.0f32
+            let far: f32 = 6.0f32
+            for _i in 0..14u32 {
+                let m = (near + far) * 0.5f32
+                if s.reaches(to_sun, p.on, out.middle.add(way.scale(if e == 0u64 { m } else { -m })), p.half_w, p.half_h) { near = m } else { far = m }
+            }
+            ends[e] = near
+        }
+        out.middle = out.middle.add(way.scale((ends[0] - ends[1]) * 0.5f32))
+    }
+    out
+}
+
+/// A place for the picture of every moment: all on the surface with the most room for the smallest of them, or if no
+/// surface has room for all, each on its own best one.
+pub fn Space.places(s: Space, moments: [Moment], shape: f32) -> Option<Vec<Place>> {
+    let sides: [Surface; 4] = [.Back, .Left, .Right, .Floor]
+    let best: Vec<Place> = []
+    let most: f32 = 0.0f32
+    let alone: Vec<Place> = []
+    let alone_score: Vec<f32> = Vec.filled(moments.len(), 0.0f32)
+    for i in 0..4u64 {
+        let all: Vec<Place> = []
+        let least: f32 = 1e9f32
+        for k in 0..moments.len() {
+            let .Some(p) = s.fit(moments[k].to_sun, shape, sides[i]) else { continue }
+            // A wall is easier to read than the floor.
+            let score = p.half_h * (if p.on == .Floor { 0.35f32 } else { 1.0f32 })
+            if alone.len() == 0u64 { for _j in 0..moments.len() { alone.push(p) } }
+            if score > alone_score[k] { alone_score[k] = score; alone[k] = p }
+            least = std.f32.min(least, score)
+            all.push(p)
+        }
+        if all.len() == moments.len() && least > most { most = least; best = move all }
+    }
+    if best.len() == 0u64 {
+        for k in 0..moments.len() { if alone_score[k] == 0.0f32 { return .None } }
+        best = move alone
+    }
+    // Pictures on one surface share their size, so that nothing jumps.
+    for k in 0..best.len() {
+        for j in 0..best.len() {
+            if best[j].on == best[k].on && best[j].half_h < best[k].half_h { best[k].half_h = best[j].half_h; best[k].half_w = best[j].half_w }
+        }
+    }
+    for k in 0..best.len() { best[k] = s.centre(moments[k].to_sun, best[k]) }
+    .Some(best)
 }
 
 priv fn Pictures.pixel(p: view Pictures, i: u32) -> f32 { p.px[i.to_u64()].to_f32() / 255.0f32 }
@@ -218,18 +274,7 @@ priv fn spread(shifts: [f32], gap: f32, pitch: f32) -> f32 {
 /// Works out the screen. None if a picture has no place at its moment or if the sheets cannot keep the pictures apart.
 pub fn Space.screen(s: Space, moments: [Moment], pictures: view Pictures, wish: Wish) -> Option<Screen> {
     if moments.len() == 0u64 || pictures.w == 0u32 { return .None }
-    let shape = pictures.w.to_f32() / pictures.h.to_f32()
-    let places: Vec<Place> = []
-    for k in 0..moments.len() {
-        let .Some(p) = s.fit(moments[k].to_sun, shape) else { return .None }
-        places.push(p)
-    }
-    // Pictures that follow each other on one wall share their size, so that nothing jumps.
-    for k in 0..places.len() {
-        for j in 0..places.len() {
-            if places[j].on == places[k].on && places[j].half_h < places[k].half_h { places[k].half_h = places[j].half_h; places[k].half_w = places[j].half_w }
-        }
-    }
+    let .Some(places) = s.places(moments, pictures.w.to_f32() / pictures.h.to_f32()) else { return .None }
     // Slits go across the way that the sun moves most.
     let low: (f32, f32) = (1e9f32, 1e9f32)
     let high: (f32, f32) = (-1e9f32, -1e9f32)
