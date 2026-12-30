@@ -1,58 +1,31 @@
-# Daylight Room
+# Sunreel
 
-Furnished rooms with real daylight, in the browser and on a Mac. Written in [Blood](https://github.com/anomalyco/blood)
-with the engine [Fletch](https://github.com/jonathanperis/fletch).
+Tell the sun what to draw on your wall, and at what time.
 
-![A living room in the late afternoon](docs/living-room.jpg)
+You write a word, draw a small film, or choose a clock. Sunreel works out two sheets with narrow slits for your window.
+At 11:20 the sun writes HELLO on the wall behind the room, an hour later SUN, and in between there are only patches of
+light, as under a tree. There is no projector and no power. The page shows it live in a room, with beams in the air and
+light that bounces off walls and floor, and gives you both sheets as files for a cutter or a printer.
 
-You describe a room in a few lines: its size, its windows and what stands in it. The library works out once how the light
-of the sky and the sun spreads through it, bounce by bounce, for every hour of the day. That takes a few minutes and
-gives a file of about one megabyte. With it, a browser can show the room at any time of day at full speed.
+![The sun writes HELLO on a wall](docs/hello.jpg)
+![A bird of sunlight](docs/bird.jpg)
 
-[Look around in both rooms](https://zetta360.github.io/daylight-room/)
+Written in [Blood](https://github.com/anomalyco/blood) with the engine [Fletch](https://github.com/jonathanperis/fletch).
 
-![A reading room around noon](docs/reading-room.jpg)
+## How it works
 
-## A room
+- The sun is far away, so all its light comes in parallel. Each point of the window lights exactly one point of the room.
+  So a picture on the wall can be followed back to the window, for the place, day and minute that you choose.
+- The outer sheet has slits. While the sun moves, the light of each slit wanders over the inner sheet, a few centimetres
+  behind it. Each picture has its own strips there, and only its own sun reaches them.
+- The sun is a disc and not a point. At 4 metres it blurs everything by about 4 centimetres. That melts the slits into
+  a smooth picture, and it is also why small print does not work.
+- On other days the pictures come back at a slightly different minute and height. The page works out how much.
 
-```blood
-let plan = room.Plan {
-    wide: 4.0f32,
-    deep: 3.5f32,
-    high: 2.6f32,
-    openings: [
-        room.Opening.window(.South, 1.0f32, 1.8f32, 0.8f32, 1.4f32),
-        room.Opening.door(.West, 2.3f32, 0.9f32, 2.05f32),
-    ],
-    things: [
-        room.Thing.new(.Sofa, 2.0f32, 0.5f32, 0.0f32),
-        room.Thing.new(.Rug, 2.0f32, 1.7f32, 0.0f32),
-        room.Thing.new(.Plant, 3.6f32, 3.1f32, 0.0f32),
-    ],
-    place: room.Place { latitude: 48.0f32, tilt: 23.4f32, first_hour: 6u32, last_hour: 20u32 },
-}
-```
-
-Everything is in metres. X runs from west to east and Z from north to south, both from the corner of the room. A thing
-stands on its middle and faces south until you turn it. There are sofas, armchairs, tables, rugs, bookshelves, plants
-and vases, and every size and colour can be changed. [examples/rooms](examples/rooms/rooms.blood) has the two rooms above.
-
-Work out the light and keep the file:
-
-```blood
-let effort = daylight.Effort { draft: 256u32, final: 8192u32, bounces: 20u32 }
-let (bytes, _) = provide { std.tasks.PoolTasks } { plan.light(effort)? }
-```
-
-Then draw the room, inside any canvas of Fletch:
-
-```blood
-let r = room.Room.load(move plan, move book, 1600u32, 1000u32, 4u32, 1024u32)?
-let _ = r.set_hour(16.5f32)
-r.draw(room.look(eye, target, 58.0f32), .Baked, r.exposure(), 5.0f32)
-```
-
-`book` is what `room.Book.read` makes of the file. `Room.load` refuses the light of another room.
+The idea of layers that cast several pictures is not new. Baran and others built small ones, tried them in the sun and
+suggested windows like this in [Manufacturing Layered Attenuators for Multiple Prescribed Shadow
+Images](https://cs.dartmouth.edu/~wjarosz/publications/baran12manufacturing.html) (2012). Digital sundials use slits in
+much the same way. Sunreel makes it something that anybody can design for their own window and see before it is built.
 
 ## Try it
 
@@ -65,71 +38,46 @@ tools/web.sh
 python3 -m http.server --bind 127.0.0.1 --directory build
 ```
 
-Now open http://127.0.0.1:8000/web/. Add `?room=reading&time=9:15` to start in the other room or at another time, and
-`backend=webgl2` or `backend=webgpu` to choose how it is drawn. `build/web` is the whole page, ready for any web server.
+Now open http://127.0.0.1:8000/web/. Add `?backend=webgl2` or `?backend=webgpu` to choose how it is drawn. The address
+of the page holds the whole design, so it can be shared. `build/web` is ready for any web server.
 
-To put a room into a page of your own, use [web/viewer.mjs](web/viewer.mjs):
+The tests run with `tools/blood.sh test --release`.
 
-```js
-const room = await openRoom({ canvas, which: 0, light: await fetchLight("./living.bin.gz"), width: 1600, height: 1000 });
-room.draw({ eye: [4.6, 1.55, 3.9], at: [1.9, 0.85, 1.0], fov: 58, hour: 16.5 });
+## In Blood
+
+```blood
+let to_sun = sunreel.sun_at(days, 48.86, 2.35).seen_from(180.0)
+let .Some(screen) = window.screen([sunreel.Moment { to_sun: to_sun, picture: 0u32 }], pictures, wish) else { return }
+let file = screen.inner_sheet().svg("My window")
 ```
-
-The same rooms in a window on the Mac:
-
-```sh
-gunzip -k -c web/living.bin.gz > build/living.bin
-tools/blood.sh build room_mac.main --release -o build/room_mac
-LIGHT_FILE=build/living.bin build/room_mac
-```
-
-After you change a room, its light has to be worked out again:
-
-```sh
-tools/blood.sh build room_light.main --release --opt 3 -o build/room_light
-ROOM=0 LIGHT_FILE=build/living.bin LIGHT_FINAL=8192 build/room_light
-gzip -9 -c build/living.bin > web/living.bin.gz
-```
-
-Leave `LIGHT_FINAL` out for a quicker and grainier draft. The tests run with `tools/blood.sh test --release`.
-
-## What is where
 
 | Folder | What it does |
 |---|---|
-| `packages/daylight` | Works out how light spreads. Knows nothing about rooms or Fletch, only triangles. |
-| `packages/room` | The plan, the furniture, the light file, the time of day and the drawing. |
-| `examples/rooms` | The two rooms. |
-| `examples/light` | Works out their light. |
-| `examples/mac`, `examples/web` | Show them on a Mac and in the browser. |
-| `web` | The page around it: walking around, the time of day, and fewer pixels for slow devices. |
-| `tools` | Setup, building the page, and measuring speed and light files. |
+| `packages/sunreel` | The sun, the two sheets, their files, and the light that bounces through the room. |
+| `packages/room` | The room, its furniture and the drawing. |
+| `examples/web`, `web` | The page. |
+| `examples/proof` | Draws the wall with nothing but exact rays, to check the live room against. |
 
-## How the light works
+## What was checked
 
-- Every spot of the walls, floor and ceiling and every corner of the furniture looks around in thousands of directions
-  and adds up what it sees. Doing that again with the result adds the next bounce.
-- Sky, ground and the sun at each full hour are kept apart. Light adds up, so any hour is their sum, each times its
-  own colour. Between two full hours the picture blends from one to the next.
-- The sun that falls directly on something is not in the file. It is drawn live, so its edges are sharp and always in
-  the right place.
-- The tests compare the result with the textbook formula for light through a hole, check that no light is lost or made
-  up, and check that it lands where it was worked out.
+- The sun stands where the worked example of NREL's solar position algorithm says, within 0.03 degrees.
+- Rays from random points of the sun's disc, shot through both sheets, draw the pictures that were asked for. The same
+  holds for sheets drawn from the cuts of the files alone, with all their bridges.
+- As much light arrives in the room as comes through the screen, and bounces neither lose nor add any.
+- The live wall was compared with exact rays at three moments. The likeness (correlation) was 0.94 to
+  0.96. The rest is the bounced light, the armchair and the way the picture is brightened, which exact rays leave out.
 
 ## Limits
 
-- Rooms are rectangular, with up to 4 windows and closed doors. There is no lamp light, only daylight.
-- Windows have no glass, and outside there is only sky and a hazy horizon.
-- Nothing can move without working out the light again.
-- Sun and sky are a believable clear day for a latitude and a season, not measured weather.
-- Between full hours the light is a blend. In the living room, 95 % of the places on walls, floor and ceiling were within
-  10 % of the exact light at half hours, and within 22 % at 17:30, when the sun is low.
-- On an M3 Pro both rooms run at 60 frames a second at 3200 x 2000, in Chrome with WebGPU and with WebGL2. Loading the
-  next hour takes 7 to 19 ms of one frame. Safari was only tried in the simulator of an iPad, which says nothing about
-  speed. Firefox and slower devices have not been tried.
-- The first visit loads 1.2 MB for the living room and 1.8 MB for the reading room, 2.5 MB for both, if the server
-  compresses scripts and `.wasm`.
-- Fletch is a beta and Blood is young. Both are pinned to exact versions.
+- Nobody has built a full-size window from these files yet. Try a small piece first.
+- The sheets are taken as infinitely thin. Light that bends at narrow slits is not counted. For slits of about a
+  millimetre and a few centimetres of distance that is small, but it is there.
+- The slits repeat, so the pictures come back some hours earlier and later. The page says when.
+- It takes a clear sky. In summer a high sun only reaches the floor through a window that looks south.
+- More pictures mean narrower slits and less light, and the sheets must be lined up more exactly.
+- The room is a box with some furniture, not yours. Furniture is not counted when the pictures are placed.
+- Tried in Chrome with WebGPU and WebGL 2 on a Mac, and in Safari in the simulator of an iPad. Firefox and slower devices
+  have not been tried.
 
 ## Licence
 

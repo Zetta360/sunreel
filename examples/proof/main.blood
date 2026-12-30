@@ -3,7 +3,7 @@ namespace proof
 // Shows what a screen does with nothing but exact rays: one picture of the wall opposite the window for each minute that
 // is asked for. It knows nothing of the shortcuts that the live room takes.
 // PICTURES is a file of W x H bytes for each of COUNT pictures. FIRST and STEP are minutes in UTC, DAY is days since
-// noon of 1 January 2000. ROOM_WIDE and so on are the room in metres, as in `sunreel.Space`. Writes OUT with SHOTS pictures of 300 x 180 pixels, one byte each.
+// noon of 1 January 2000. ROOM_WIDE and so on are the room in metres, as in `sunreel.Space`. Writes OUT with SHOTS pictures of 300 x 180 pixels, one byte each, from RAYS rays per pixel.
 
 priv fn number(name: str, usual: f64) -> f64 needs { std.sys.Env } {
     if std.sys.Env.var_non_empty(name) is .Some(raw) { return try { std.num.parse_f64(raw)? } catch { std.Malformed { .. } => usual } }
@@ -26,6 +26,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
     let first = number("FIRST", 960.0)
     let step = number("STEP", 6.0)
     let facing = number("FACING", 255.0)
+    let rays = number("RAYS", 200.0).to_u32()
     let shots = number("SHOTS", 8.0).to_u32()
     let shot_first = number("SHOT_FIRST", first)
     let shot_step = number("SHOT_STEP", step)
@@ -51,8 +52,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
             for x in 0..300u32 {
                 let q = math.Vec3.new(room.wide, room.high * (1.0f32 - (y.to_f32() + 0.5f32) / 180.0f32), room.deep * (x.to_f32() + 0.5f32) / 300.0f32)
                 let got: f32 = 0.0f32
-                for j in 0..200u32 {
-                    let id = (y * 300u32 + x) * 200u32 + j
+                for j in 0..rays {
+                    let id = (y * 300u32 + x) * rays + j
                     let r = std.f32.sqrt(chance(id, 3u32)) * sunreel.SUN_RADIUS
                     let t = std.f32.sin_cos(chance(id, 4u32) * std.f32.TAU)
                     let d = to_sun.add(side.scale(r * t.1)).add(up.scale(r * t.0))
@@ -62,7 +63,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
                     }
                 }
                 // As a share of what the slits can let through at most.
-                out.push((std.f32.sqrt(std.f32.min(got / 200.0f32 * s.pitch / s.slit, 1.0f32)) * 255.0f32).to_u8())
+                out.push((std.f32.sqrt(std.f32.min(got / rays.to_f32() * s.pitch / s.slit, 1.0f32)) * 255.0f32).to_u8())
             }
         }
     }
