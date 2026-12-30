@@ -1,20 +1,16 @@
-namespace room_web
+namespace sunreel_web
 
 test "the first frame sends everything, the second only what to draw" {
-    let first_used = ""
     let n_tex: u64 = 40000000u64
-    let plan = rooms.living_room()
-    let hours = plan.sun_hours()
-    let spots = (room.LIGHT_W * room.LIGHT_H).to_u64()
-    let parts = plan.scene()
-    for i in 0..parts.len() { if !parts[i].is_outside { spots = spots + parts[i].pos.len() } }
-    let plain: Vec<math.Vec3> = Vec.filled(spots * (2u64 + hours.len()), math.Vec3.splat(0.2f32))
-    let used: Vec<bool> = Vec.filled(spots, true)
-    // The light of another room is refused.
-    assert room_web_open(0u32, 800u32, 500u32, 256u32, room.pack(plain, used, hours, plan.mark() ^ 1u32)) == 0u64
-    let light = room.pack(plain, used, hours, plan.mark())
-    let held = room_web_open(0u32, 800u32, 500u32, 256u32, light)
+    assert sunreel_open(800u32, 500u32, 256u32, [2.6f32, 2.1f32]) == 0u64
+    let held = sunreel_open(800u32, 500u32, 256u32, [2.6f32, 2.1f32, 0.45f32, 4.0f32])
     assert held != 0u64
+    let px: Vec<u8> = Vec.filled(48u64 * 32u64 * 2u64, 255u8)
+    let wish: [f32; 5] = [0.016f32, 0.008f32, 1.0f32, 0.008f32, 0.12f32]
+    // At midnight there is no sun, and too few pixels are no picture.
+    assert sunreel_design(held, [48.8566, 2.3522, 180.0], [9860.0, 9860.5], 48u32, 32u32, px, wish) == 0u32
+    assert sunreel_design(held, [48.8566, 2.3522, 180.0], [9860.0, 9860.05], 48u32, 33u32, px, wish) == 0u32
+    assert sunreel_design(held, [48.8566, 2.3522, 180.0], [9860.0, 9860.05], 48u32, 32u32, px, wish) == 1u32
     let zv = fletch_web.WebVertex3D { px: 0.0f32, py: 0.0f32, pz: 0.0f32, nx: 0.0f32, ny: 0.0f32, nz: 0.0f32, u: 0.0f32, v: 0.0f32, rgba: 0u32 }
     let v3: Vec<fletch_web.WebVertex3D> = Vec.filled(64u64, zv)
     let i3: Vec<u32> = Vec.filled(64u64, 0u32)
@@ -50,27 +46,22 @@ test "the first frame sends everything, the second only what to draw" {
     let tc: Vec<u32> = Vec.filled(4u64, 0u32)
     for n in 0..8u32 {
         // Another size changes the picture and sends nothing of the room again.
-        if n == 6u32 { assert room_web_resize(held, 400u32, 260u32) == 1u32 }
-        let ok = room_web_frame(held, 4.625f32, 1.55f32, 3.925f32, 1.925f32, 0.85f32, 0.975f32, 58.0f32, 2u32, if n < 3u32 { 14.25f32 } else { 15.5f32 }, 1.0f32, 5.0f32,
+        if n == 6u32 { assert sunreel_resize(held, 400u32, 260u32) == 1u32 }
+        let ok = sunreel_frame(held, 0.7f32, 1.35f32, 4.6f32, 4.0f32, 1.2f32, 2.4f32, 64.0f32, 9860.0, 2u32, 1.0f32, 0.05f32,
             mut v3, mut i3, mut d3, mut u3, mut v2, mut i2, mut d2, mut td, mut tp, mut hdr,
             mut sd3, mut d3x, mut inst, mut d2x, mut rtd, mut pfx, mut env, mut skyu, mut ehdr, mut ext,
             mut c3d_descs, mut c3d_draws, mut c3d_src, mut md, mut mv, mut mi, mut mc, mut vt, mut tmd, mut tmt, mut tc)
         assert ok == 1u32
-        assert hdr.tex_count == 11u32 && mc[0u64] == 10u32 && ehdr.d3_ex_count == 10u32
-        // The first frame brings everything, the fourth another hour of light, and the others nothing but orders.
-        let light_only: u32 = 2u32 * room.LIGHT_W * room.LIGHT_H * 4u32
-        if n == 0u32 { assert hdr.tex_bytes > light_only }
-        if n == 3u32 { assert hdr.tex_bytes == light_only }
-        if n == 1u32 || n == 2u32 || n >= 4u32 { assert hdr.tex_bytes == 0u32 }
-        assert (mc[1u64] > 0u32) == (n == 0u32 || n == 3u32)
-        assert (tc[2u64] > 0u32) == (n == 0u32 || n == 3u32)
+        assert hdr.tex_count == 10u32 && mc[0u64] == 8u32 && ehdr.d3_ex_count == 8u32
+        // The first frame brings the room. After that only the three small pictures of the light travel.
+        let light: u32 = 72u32 * 96u32 * 4u32 + 80u32 * 72u32 * 4u32 + 156u32 * 249u32 * 4u32
+        if n == 0u32 { assert hdr.tex_bytes > light } else { assert hdr.tex_bytes == light }
+        assert (mc[1u64] > 0u32) == (n == 0u32)
+        assert (tc[2u64] > 0u32) == (n == 0u32)
         assert hdr.width == if n < 6u32 { 800u32 } else { 400u32 }
         assert rtd[0].width == hdr.width
-        let used_now = ""
-        for k in 0..10u64 { used_now = "${used_now} ${d3x[k].tex_slot}" }
-        if n == 0u32 { first_used = used_now } else { assert used_now == first_used }
         assert c3d_draws[0].aux_tex_slots[0] != 0u32 && c3d_draws[0].aux_tex_slots[0] != c3d_draws[0].aux_tex_slots[1]
     }
-    assert room_web_resize(held, 0u32, 260u32) == 0u32
-    room_web_close(held)
+    assert sunreel_resize(held, 0u32, 260u32) == 0u32
+    sunreel_close(held)
 }

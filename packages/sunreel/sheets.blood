@@ -1,0 +1,185 @@
+namespace sunreel
+
+// The two sheets as something to cut or print.
+
+/// A hole, in millimetres from the lower left corner of the sheet as seen from inside the room.
+@derive(Copy)
+pub struct Cut {
+    pub x0: f32
+    pub x1: f32
+    pub y0: f32
+    pub y1: f32
+}
+
+pub struct Sheet {
+    pub wide: f32
+    pub high: f32
+    pub cuts: Vec<Cut>
+}
+
+/// What stays between two holes, so that the sheet holds together.
+pub const BRIDGE: f32 = 0.8f32
+/// The long slits of the outer sheet get a bridge this often.
+const SLIT_LONG: f32 = 60.0f32
+
+priv fn Screen.sheet(s: view Screen) -> Sheet {
+    Sheet { wide: (s.space.to - s.space.from) * 1000.0f32, high: (s.space.top - s.space.sill) * 1000.0f32, cuts: [] }
+}
+
+/// A cut from a place across the slits (`u`) and along them (`v`), in millimetres.
+priv fn Screen.cut(s: view Screen, u0: f32, u1: f32, v0: f32, v1: f32) -> Cut {
+    if s.is_flat { Cut { x0: v0, x1: v1, y0: u0, y1: u1 } } else { Cut { x0: u0, x1: u1, y0: v0, y1: v1 } }
+}
+
+/// The outer sheet with its slits. It has some more of them at the sides, for light that comes in at an angle.
+pub fn Screen.outer(s: view Screen) -> Sheet {
+    let out = s.sheet()
+    let across = if s.is_flat { out.high } else { out.wide }
+    let along = if s.is_flat { out.wide } else { out.high }
+    let pieces = std.f32.ceil(along / SLIT_LONG)
+    let long = along / pieces
+    for i in 0..s.columns {
+        let u = i.to_f32() * s.pitch * 1000.0f32
+        if u + s.slit * 1000.0f32 > across { continue }
+        for k in 0..pieces.to_u32() {
+            out.cuts.push(s.cut(u, u + s.slit * 1000.0f32, k.to_f32() * long + BRIDGE * 0.5f32, (k.to_f32() + 1.0f32) * long - BRIDGE * 0.5f32))
+        }
+    }
+    out
+}
+
+/// The inner sheet with the pictures.
+pub fn Screen.inner_sheet(s: view Screen) -> Sheet {
+    let out = s.sheet()
+    let strip = s.pitch * 1000.0f32 / s.strips.to_f32()
+    let row = s.row * 1000.0f32
+    let wide = s.columns * s.strips
+    for r in 0..s.rows {
+        for i in 0..s.columns {
+            let from: u32 = 0u32
+            while from < s.strips {
+                if s.inner[(r * wide + i * s.strips + from).to_u64()] < 128u8 { from = from + 1u32; continue }
+                let to = from
+                while to < s.strips && s.inner[(r * wide + i * s.strips + to).to_u64()] >= 128u8 { to = to + 1u32 }
+                let u = i.to_f32() * s.pitch * 1000.0f32
+                // The bridge to the next column.
+                let end = u + std.f32.min(to.to_f32() * strip, s.pitch * 1000.0f32 - (if from == 0u32 && to == s.strips { BRIDGE } else { 0.0f32 }))
+                out.cuts.push(s.cut(u + from.to_f32() * strip, end, r.to_f32() * row + BRIDGE * 0.5f32, (r.to_f32() + 1.0f32) * row - BRIDGE * 0.5f32))
+                from = to
+            }
+        }
+    }
+    out
+}
+
+/// Hundredths of a millimetre are finer than any cutter.
+priv fn put(mut out: Vec<u8>, x: f32) {
+    let v = std.f32.round(x * 100.0f32).to_i32()
+    if v < 0 { out.push(45u8); v = -v }
+    say(mut out, "${v / 100}")
+    let rest = v % 100
+    if rest == 0 { return }
+    out.push(46u8)
+    out.push(48u8 + (rest / 10).to_u8())
+    if rest % 10 != 0 { out.push(48u8 + (rest % 10).to_u8()) }
+}
+
+priv fn say(mut out: Vec<u8>, text: view str) {
+    for i in 0..text.len() { out.push(text.byte(i)) }
+}
+
+/// An SVG in real size, one closed line for every hole.
+pub fn Sheet.svg(s: view Sheet, name: view str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    say(mut out, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"")
+    put(mut out, s.wide)
+    say(mut out, "mm\" height=\"")
+    put(mut out, s.high)
+    say(mut out, "mm\" viewBox=\"0 0 ")
+    put(mut out, s.wide)
+    say(mut out, " ")
+    put(mut out, s.high)
+    say(mut out, "\"><title>${name}</title><g fill=\"none\" stroke=\"#f00\" stroke-width=\".05\"><path d=\"M0 0H")
+    put(mut out, s.wide)
+    say(mut out, "V")
+    put(mut out, s.high)
+    say(mut out, "H0Z\"/><path d=\"")
+    for i in 0..s.cuts.len() {
+        let c = s.cuts[i]
+        say(mut out, "M")
+        put(mut out, c.x0)
+        say(mut out, " ")
+        put(mut out, s.high - c.y1)
+        say(mut out, "H")
+        put(mut out, c.x1)
+        say(mut out, "V")
+        put(mut out, s.high - c.y0)
+        say(mut out, "H")
+        put(mut out, c.x0)
+        say(mut out, "Z")
+    }
+    say(mut out, "\"/></g></svg>\n")
+    out
+}
+
+/// A DXF of the oldest kind, which every cutter reads: closed lines, in millimetres.
+pub fn Sheet.dxf(s: view Sheet) -> Vec<u8> {
+    let out: Vec<u8> = []
+    say(mut out, "0\nSECTION\n2\nHEADER\n9\n$$ACADVER\n1\nAC1009\n9\n$$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n")
+    line(mut out, Cut { x0: 0.0f32, x1: s.wide, y0: 0.0f32, y1: s.high }, "EDGE")
+    for i in 0..s.cuts.len() { line(mut out, s.cuts[i], "CUTS") }
+    say(mut out, "0\nENDSEC\n0\nEOF\n")
+    out
+}
+
+priv fn line(mut out: Vec<u8>, c: Cut, layer: view str) {
+    say(mut out, "0\nPOLYLINE\n8\n${layer}\n66\n1\n70\n1\n")
+    let corners: [(f32, f32); 4] = [(c.x0, c.y0), (c.x1, c.y0), (c.x1, c.y1), (c.x0, c.y1)]
+    for k in 0..4u64 {
+        say(mut out, "0\nVERTEX\n8\n${layer}\n10\n")
+        put(mut out, corners[k].0)
+        say(mut out, "\n20\n")
+        put(mut out, corners[k].1)
+        say(mut out, "\n")
+    }
+    say(mut out, "0\nSEQEND\n")
+}
+
+/// When and where a picture comes back on another day.
+@derive(Copy)
+pub struct Again {
+    /// How many minutes later than on the day of the design, by the clock of the sun (UTC).
+    pub later: f32
+    /// How many metres higher its middle lands, and how much of it still does.
+    pub higher: f32
+    pub whole: f32
+}
+
+/// The picture of moment `days` comes again as soon as the light has the same way between the sheets. None if the sun
+/// does not get there on that day.
+pub fn Screen.again(s: view Screen, which: u64, days: f64, after: i32, latitude: f64, longitude: f64, facing: f64) -> Option<Again> {
+    let first = sun_at(days, latitude, longitude).seen_from(facing)
+    let goal = shift(first, s.is_flat).0
+    let best: f64 = 0.0
+    let least: f32 = 1e9f32
+    for k in 0..301u32 {
+        let m = k.to_i32() - 150
+        let d = sun_at(days + after.to_f64() + m.to_f64() / 1440.0, latitude, longitude).seen_from(facing)
+        if d.x > -0.05f32 || d.y < 0.01f32 { continue }
+        let off = std.f32.abs(shift(d, s.is_flat).0 - goal)
+        if off < least { least = off; best = m.to_f64() }
+    }
+    if least * s.gap > s.slit { return .None }
+    let to_sun = sun_at(days + after.to_f64() + best / 1440.0, latitude, longitude).seen_from(facing)
+    let p = s.places[which]
+    let there: u32 = 0u32
+    let higher: f32 = 0.0f32
+    for i in 0..225u32 {
+        let q = p.middle.add(p.on.right().scale(p.half_w * ((i % 15u32).to_f32() / 7.0f32 - 1.0f32))).add(p.on.up().scale(p.half_h * ((i / 15u32).to_f32() / 7.0f32 - 1.0f32)))
+        let (y, z) = came_from(q, first)
+        let (on, at) = s.space.lands(y, z, to_sun)
+        if i == 112u32 { higher = at.sub(q).dot(p.on.up()) }
+        if on == p.on && s.space.is_open(y, z, to_sun, 0.0f32) { there = there + 1u32 }
+    }
+    .Some(Again { later: best.to_f32(), higher: higher, whole: there.to_f32() / 225.0f32 })
+}

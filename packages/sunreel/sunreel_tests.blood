@@ -42,6 +42,39 @@ fn some_pictures(n: u32) -> Pictures {
 /// Shoots exact rays from places in the picture back to random points of the sun's disc and compares what gets through
 /// with a picture. 1 is the same, 0 has nothing in common.
 fn likeness(s: view Screen, p: view Pictures, which: u32, place: Place, to_sun: math.Vec3) -> f32 {
+    let none: Option<Dots> = .None
+    compare(s, none, p, which, place, to_sun)
+}
+
+/// Both sheets as dots of 0.05 x 0.4 mm, drawn from the cuts alone.
+struct Dots {
+    w: u64
+    h: u64
+    outer: Vec<bool>
+    inner: Vec<bool>
+}
+
+fn dots(sheet: view Sheet) -> (u64, u64, Vec<bool>) {
+    let w = (sheet.wide * 20.0f32).to_u64() + 1u64
+    let h = (sheet.high * 2.5f32).to_u64() + 1u64
+    let on: Vec<bool> = Vec.filled(w * h, false)
+    for i in 0..sheet.cuts.len() {
+        let c = sheet.cuts[i]
+        for y in std.f32.ceil(c.y0 * 2.5f32 - 0.5f32).to_u64()..std.f32.ceil(c.y1 * 2.5f32 - 0.5f32).to_u64() {
+            for x in std.f32.ceil(c.x0 * 20.0f32 - 0.5f32).to_u64()..std.f32.ceil(c.x1 * 20.0f32 - 0.5f32).to_u64() { on[y * w + x] = true }
+        }
+    }
+    (w, h, on)
+}
+
+fn Dots.has(d: view Dots, on: [bool], x: f32, y: f32) -> bool {
+    if x < 0.0f32 || y < 0.0f32 { return false }
+    let a = (x * 20000.0f32).to_u64()
+    let b = (y * 2500.0f32).to_u64()
+    a < d.w && b < d.h && on[b * d.w + a]
+}
+
+fn compare(s: view Screen, cut: view Option<Dots>, p: view Pictures, which: u32, place: Place, to_sun: math.Vec3) -> f32 {
     let side = math.Vec3.Y.cross(to_sun).normalize_or_zero()
     let up = to_sun.cross(side)
     let n: f32 = 0.0f32
@@ -61,7 +94,12 @@ fn likeness(s: view Screen, p: view Pictures, which: u32, place: Place, to_sun: 
             let t = std.f32.sin_cos(chance(i * 400u32 + j, 4u32) * std.f32.TAU)
             let d = to_sun.add(side.scale(r * t.1)).add(up.scale(r * t.0))
             let (y, z) = came_from(q, d)
-            got = got + s.lets_through(y, z, d)
+            if cut is .Some(c) {
+                let x0 = z - s.space.from
+                let y0 = y - s.space.sill
+                let (across, along) = shift(d, false)
+                if s.space.is_open(y, z, d, 0.0f32) && c.has(c.inner, x0, y0) && c.has(c.outer, x0 - across * s.gap, y0 - along * s.gap) { got = got + 1.0f32 }
+            } else { got = got + s.lets_through(y, z, d) }
             // The picture as sharp as the disc of the sun allows.
             let (_, w) = s.space.lands(y, z, to_sun)
             want = want + (p.at(which, place, w) ?? 0.0f32)
@@ -98,6 +136,10 @@ test "three words at three hours" {
     let m: Vec<Moment> = []
     for k in 0..3u32 { m.push(Moment { to_sun: spring(14.5 + k.to_f64()), picture: k }) }
     let .Some(s) = ROOM.screen(m, p, Wish { pitch: 0.016f32, row: 0.008f32, scatter: true, thin: 0.01f32, thick: 0.12f32 }) else { assert false; return }
+    let (w, h, outer) = dots(s.outer())
+    let (_, _, inner) = dots(s.inner_sheet())
+    let cut: Option<Dots> = .Some(Dots { w: w, h: h, outer: outer, inner: inner })
+    for k in 0..3u32 { assert compare(s, cut, p, k, s.places[k.to_u64()], m[k.to_u64()].to_sun) > 0.85f32 }
     for k in 0..3u32 { assert likeness(s, p, k, s.places[k.to_u64()], m[k.to_u64()].to_sun) > 0.9f32 }
 }
 
@@ -109,4 +151,24 @@ test "light in a closed white box adds up" {
     for _k in 0..30u32 { let _ = b.pass(math.Vec3.ZERO) }
     for i in 0..b.arrives.len() { assert std.f32.abs(b.arrives[i].y - 1.0f32) < 0.01f32 }
     for i in 0..b.air.len() { assert std.f32.abs(b.air[i].x - 2.0f32 * 0.5f32) < 0.01f32 }
+}
+
+test "the same picture comes back on other days" {
+    let p = some_pictures(3u32)
+    let m: Vec<Moment> = []
+    for k in 0..3u32 { m.push(Moment { to_sun: spring(14.5 + k.to_f64()), picture: k }) }
+    let .Some(s) = ROOM.screen(m, p, Wish { pitch: 0.016f32, row: 0.008f32, scatter: true, thin: 0.01f32, thick: 0.12f32 }) else { assert false; return }
+    let .Some(same) = s.again(1u64, 9940.5 + 15.5 / 24.0, 0, 48.8566, 2.3522, 255.0) else { assert false; return }
+    assert same.later == 0.0f32 && std.f32.abs(same.higher) < 0.001f32 && same.whole > 0.99f32
+    // A week later in spring the sun is higher, so the picture lands lower.
+    let .Some(week) = s.again(1u64, 9940.5 + 15.5 / 24.0, 7, 48.8566, 2.3522, 255.0) else { assert false; return }
+    assert std.f32.abs(week.later) < 30.0f32 && week.higher < -0.02f32 && week.higher > -0.6f32
+}
+
+test "a cutting file has its size and every hole" {
+    let s = Sheet { wide: 100.0f32, high: 50.5f32, cuts: [Cut { x0: 1.25f32, x1: 2.0f32, y0: 10.0f32, y1: 17.2f32 }] }
+    let want = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100mm\" height=\"50.5mm\" viewBox=\"0 0 100 50.5\"><title>a</title><g fill=\"none\" stroke=\"#f00\" stroke-width=\".05\"><path d=\"M0 0H100V50.5H0Z\"/><path d=\"M1.25 33.3H2V40.5H1.25Z\"/></g></svg>\n"
+    let got = s.svg("a")
+    assert got.len() == want.len()
+    for i in 0..got.len() { assert got[i] == want.byte(i) }
 }
