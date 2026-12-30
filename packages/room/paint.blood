@@ -1,0 +1,116 @@
+namespace room
+
+// Every surface is painted here, so that a room needs no pictures from outside.
+
+@derive(Copy, Eq)
+pub enum Pattern {
+    Wood
+    Fabric
+    Plain
+    Leaf
+}
+
+const ENDLESS: u32 = 1000000000u32
+
+/// Smooth random values from 0 to 1.
+@overflow(wrap)
+priv fn hash(seed: u32, x: u32, y: u32) -> f32 {
+    let h: u32 = x * 374761393u32 + y * 668265263u32 + seed * 1274126177u32
+    h = (h ^ (h >> 13u32)) * 1274126177u32
+    ((h ^ (h >> 16u32)) & 0xFFFFu32).to_f32() / 65535.0f32
+}
+
+/// It starts again after `across` and `down` steps.
+priv fn noise(seed: u32, x: f32, y: f32, across: u32, down: u32) -> f32 {
+    let fx = std.f32.floor(x)
+    let fy = std.f32.floor(y)
+    let x0 = fx.to_u32()
+    let y0 = fy.to_u32()
+    let tx = x - fx
+    let ty = y - fy
+    let u = tx * tx * (3.0f32 - 2.0f32 * tx)
+    let v = ty * ty * (3.0f32 - 2.0f32 * ty)
+    let xa = x0 % across
+    let xb = (x0 + 1u32) % across
+    let ya = y0 % down
+    let yb = (y0 + 1u32) % down
+    let top = hash(seed, xa, ya) * (1.0f32 - u) + hash(seed, xb, ya) * u
+    let bottom = hash(seed, xa, yb) * (1.0f32 - u) + hash(seed, xb, yb) * u
+    top * (1.0f32 - v) + bottom * v
+}
+
+priv fn free(seed: u32, x: f32, y: f32) -> f32 { noise(seed, x, y, ENDLESS, ENDLESS) }
+
+priv fn shade(pattern: Pattern, seed: u32, x: f32, y: f32) -> f32 {
+    match pattern {
+        .Plain => 0.985f32 + 0.03f32 * free(seed, x / 90.0f32, y / 90.0f32),
+        .Wood => {
+            let bend = free(seed, x / 260.0f32, y / 70.0f32) * 26.0f32
+            let rings = std.f32.abs(std.f32.sin((y + bend) * std.f32.PI / 21.0f32))
+            0.86f32 + 0.13f32 * std.f32.pow(rings, 0.6f32) + 0.08f32 * free(seed, x / 60.0f32, y / 3.0f32)
+        }
+        .Fabric => {
+            let odd = (x.to_u32() / 4u32 + y.to_u32() / 4u32) % 2u32
+            let weave = if odd == 0u32 { 0.03f32 } else { -0.03f32 }
+            0.93f32 + weave + 0.1f32 * free(seed, x / 5.0f32, y / 5.0f32)
+        }
+        .Leaf => 0.75f32 + 0.4f32 * free(seed, x / 40.0f32, y / 40.0f32) + 0.08f32 * free(seed, x / 4.0f32, y / 60.0f32),
+    }
+}
+
+priv fn put(mut img: image.Image, at: u64, rgb: u32, k: f32) {
+    img.pixels[at] = std.f32.clamp(((rgb >> 16u32) & 0xFFu32).to_f32() * k, 0.0f32, 255.0f32).to_u8()
+    img.pixels[at + 1u64] = std.f32.clamp(((rgb >> 8u32) & 0xFFu32).to_f32() * k, 0.0f32, 255.0f32).to_u8()
+    img.pixels[at + 2u64] = std.f32.clamp((rgb & 0xFFu32).to_f32() * k, 0.0f32, 255.0f32).to_u8()
+    img.pixels[at + 3u64] = 255u8
+}
+
+/// The main colour fills the left half and the accent the right half.
+pub fn paint_furniture(size: u32, ordinal: u32, main: u32, main_pattern: Pattern, accent: u32, accent_pattern: Pattern) -> image.Image {
+    let img = image.Image { w: size, h: size, pixels: Vec.filled((size * size * 4u32).to_u64(), 0u8) }
+    let seed = ordinal * 7919u32 + 17u32
+    let half = size / 2u32
+    let step = 1024.0f32 / size.to_f32()
+    for y in 0..size {
+        for x in 0..size {
+            let left = x < half
+            let k = shade(if left { main_pattern } else { accent_pattern }, seed, (x % half).to_f32() * 2.0f32 * step, y.to_f32() * step)
+            put(mut img, ((y * size + x) * 4u32).to_u64(), if left { main } else { accent }, k)
+        }
+    }
+    img
+}
+
+const PLANKS: f32 = 12.0f32
+
+/// The wood floor. It covers 2 x 2 metres and its edges fit together.
+pub fn paint_floor(size: u32, rgb: u32) -> image.Image {
+    let img = image.Image { w: size, h: size, pixels: Vec.filled((size * size * 4u32).to_u64(), 0u8) }
+    let seed = 1u32 * 7919u32 + 5u32
+    for y in 0..size {
+        for x in 0..size {
+            let u = x.to_f32() / size.to_f32()
+            let v = y.to_f32() / size.to_f32()
+            let row = std.f32.floor(v * PLANKS)
+            let in_row = v * PLANKS - row
+            let along = std.f32.fract(u + free(seed, row, 91.0f32))
+            let gap = in_row < 0.02f32 || in_row > 0.98f32 || along < 0.0015f32
+            let grain = noise(seed, u * 8.0f32, v * 360.0f32 + 40.0f32 * noise(seed, u * 6.0f32, row * 3.0f32, 6u32, ENDLESS), 8u32, ENDLESS)
+            let k = if gap { 0.62f32 } else { 0.8f32 + 0.14f32 * free(seed, row, 17.0f32) + 0.16f32 * grain }
+            put(mut img, ((y * size + x) * 4u32).to_u64(), rgb, k)
+        }
+    }
+    img
+}
+
+/// Equal stripes of flat colour, from left to right.
+pub fn paint_stripes(colours: [u32], wide: u32) -> image.Image {
+    let w = colours.len().to_u32() * wide
+    let img = image.Image { w: w, h: 4u32, pixels: Vec.filled((w * 16u32).to_u64(), 0u8) }
+    for y in 0..4u32 {
+        for x in 0..w {
+            put(mut img, ((y * w + x) * 4u32).to_u64(), colours[(x / wide).to_u64()], 1.0f32)
+        }
+    }
+    img
+}

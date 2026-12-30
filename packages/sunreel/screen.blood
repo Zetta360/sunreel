@@ -1,0 +1,356 @@
+namespace sunreel
+
+// The window screen: an outer sheet with slits and an inner sheet with the pictures, a few centimetres apart. While the
+// sun moves, the light of each slit wanders over the inner sheet from one picture to the next.
+
+/// A room as a box, with one window in the wall at x = 0. Metres.
+@derive(Copy)
+pub struct Space {
+    pub wide: f32
+    pub high: f32
+    pub deep: f32
+    /// The window along the wall and up from the floor.
+    pub from: f32
+    pub to: f32
+    pub sill: f32
+    pub top: f32
+}
+
+/// Pictures in one size, one byte per pixel, 255 for light. All of them one after the other, each from the top left.
+pub struct Pictures {
+    pub w: u32
+    pub h: u32
+    pub px: Vec<u8>
+}
+
+@derive(Copy, Eq)
+pub enum Surface {
+    Back
+    Floor
+    Left
+    Right
+}
+
+/// Where a picture lies: its middle, half of its size and the way right and up on that surface.
+@derive(Copy)
+pub struct Place {
+    pub on: Surface
+    pub middle: math.Vec3
+    pub half_w: f32
+    pub half_h: f32
+}
+
+/// One picture and the sun that belongs to it.
+@derive(Copy)
+pub struct Moment {
+    pub to_sun: math.Vec3
+    pub picture: u32
+}
+
+/// What is asked of the screen.
+@derive(Copy)
+pub struct Wish {
+    /// From one slit to the next. The picture cannot show anything finer.
+    pub pitch: f32
+    /// Rows of the pictures on the screen are this far apart.
+    pub row: f32
+    /// Fills the time between the pictures with patches of light instead of the nearest picture.
+    pub scatter: bool
+    /// The sheets are this far apart at least and at most.
+    pub thin: f32
+    pub thick: f32
+}
+
+pub struct Screen {
+    pub space: Space
+    pub pitch: f32
+    pub slit: f32
+    /// Between the two sheets.
+    pub gap: f32
+    pub row: f32
+    /// Slits run from side to side instead of up and down.
+    pub is_flat: bool
+    pub columns: u32
+    pub rows: u32
+    /// Into how many strips the inner sheet divides behind each slit.
+    pub strips: u32
+    /// The inner sheet: for each row its strips from one side to the other. 255 lets all light through.
+    pub inner: Vec<u8>
+    pub places: Vec<Place>
+}
+
+pub fn Surface.right(s: Surface) -> math.Vec3 {
+    match s { .Back | .Floor => math.Vec3.Z, .Left => math.Vec3.X, .Right => math.Vec3.new(-1.0f32, 0.0f32, 0.0f32) }
+}
+
+pub fn Surface.up(s: Surface) -> math.Vec3 { if s == .Floor { math.Vec3.X } else { math.Vec3.Y } }
+
+/// Where the ray through this point of the window lands. `y` and `z` are on the plane of the window.
+pub fn Space.lands(s: Space, y: f32, z: f32, to_sun: math.Vec3) -> (Surface, math.Vec3) {
+    // Per metre into the room.
+    let fall = to_sun.y / to_sun.x
+    let drift = to_sun.z / to_sun.x
+    let far = s.wide
+    let on = Surface.Back
+    if fall < 0.0f32 && -y / fall < far { far = -y / fall; on = .Floor }
+    if drift < 0.0f32 && -z / drift < far { far = -z / drift; on = .Left }
+    if drift > 0.0f32 && (s.deep - z) / drift < far { far = (s.deep - z) / drift; on = .Right }
+    (on, math.Vec3.new(far, y + fall * far, z + drift * far))
+}
+
+/// The point of the window that sends light to `p`, as (y, z).
+pub fn came_from(p: math.Vec3, to_sun: math.Vec3) -> (f32, f32) {
+    (p.y - to_sun.y / to_sun.x * p.x, p.z - to_sun.z / to_sun.x * p.x)
+}
+
+const EDGE: f32 = 0.03f32
+
+/// How thick the wall around the window is. It shades one side of the screen when the sun comes from the side.
+pub const WALL: f32 = 0.25f32
+
+/// Whether the sun reaches this point of the window at all.
+pub fn Space.is_open(s: Space, y: f32, z: f32, to_sun: math.Vec3, edge: f32) -> bool {
+    let oy = y - to_sun.y / to_sun.x * WALL
+    let oz = z - to_sun.z / to_sun.x * WALL
+    y > s.sill + edge && y < s.top - edge && z > s.from + edge && z < s.to - edge && oy > s.sill + edge && oy < s.top - edge && oz > s.from + edge && oz < s.to - edge
+}
+
+priv fn Space.holds(s: Space, p: math.Vec3) -> bool {
+    let e: f32 = 0.001f32
+    p.x >= -e && p.x <= s.wide + e && p.y >= -e && p.y <= s.high + e && p.z >= -e && p.z <= s.deep + e
+}
+
+/// The largest picture of this shape that the light of the window can draw at once, and None if there is no good place.
+pub fn Space.fit(s: Space, to_sun: math.Vec3, shape: f32) -> Option<Place> {
+    if to_sun.x > -0.05f32 || to_sun.y < 0.01f32 { return .None }
+    let best: Option<Place> = .None
+    let best_score: f32 = 0.0f32
+    for a in 1..24u32 {
+        for b in 1..24u32 {
+            let y = s.sill + (s.top - s.sill) * a.to_f32() / 24.0f32
+            let z = s.from + (s.to - s.from) * b.to_f32() / 24.0f32
+            let (on, p) = s.lands(y, z, to_sun)
+            let right = on.right()
+            let up = on.up()
+            let small: f32 = 0.0f32
+            let large: f32 = 4.0f32
+            for _k in 0..9u32 {
+                let half = (small + large) * 0.5f32
+                let fits = true
+                for c in 0..4u32 {
+                    let q = p.add(right.scale(if c % 2u32 == 0u32 { half * shape } else { -half * shape })).add(up.scale(if c < 2u32 { half } else { -half }))
+                    let (qy, qz) = came_from(q, to_sun)
+                    if !s.holds(q) || !s.is_open(qy, qz, to_sun, EDGE) { fits = false; break }
+                }
+                if fits { small = half } else { large = half }
+            }
+            // A picture on a wall is easier to read than one on the floor.
+            let score = small * (if on == .Floor { 0.6f32 } else { 1.0f32 })
+            if score > best_score + 0.002f32 { best_score = score; best = .Some(Place { on: on, middle: p, half_w: small * shape, half_h: small }) }
+        }
+    }
+    if best_score < 0.12f32 { .None } else { best }
+}
+
+priv fn Pictures.pixel(p: view Pictures, i: u32) -> f32 { p.px[i.to_u64()].to_f32() / 255.0f32 }
+
+/// How bright the picture is at a point of the room, or None beside it.
+pub fn Pictures.at(p: view Pictures, which: u32, place: Place, q: math.Vec3) -> Option<f32> {
+    let d = q.sub(place.middle)
+    if std.f32.abs(d.dot(place.on.right().cross(place.on.up()))) > 0.01f32 { return .None }
+    let u = d.dot(place.on.right()) / place.half_w * 0.5f32 + 0.5f32
+    let v = 0.5f32 - d.dot(place.on.up()) / place.half_h * 0.5f32
+    if !(u > 0.0f32 && u < 1.0f32 && v > 0.0f32 && v < 1.0f32) { return .None }
+    let x = std.f32.clamp(u * p.w.to_f32() - 0.5f32, 0.0f32, (p.w - 1u32).to_f32())
+    let y = std.f32.clamp(v * p.h.to_f32() - 0.5f32, 0.0f32, (p.h - 1u32).to_f32())
+    let x0 = x.to_u32()
+    let y0 = y.to_u32()
+    let x1 = std.num.min(x0 + 1u32, p.w - 1u32)
+    let y1 = std.num.min(y0 + 1u32, p.h - 1u32)
+    let fx = x - x0.to_f32()
+    let fy = y - y0.to_f32()
+    let base = which * p.w * p.h
+    let top = p.pixel(base + y0 * p.w + x0) * (1.0f32 - fx) + p.pixel(base + y0 * p.w + x1) * fx
+    let low = p.pixel(base + y1 * p.w + x0) * (1.0f32 - fx) + p.pixel(base + y1 * p.w + x1) * fx
+    .Some(top * (1.0f32 - fy) + low * fy)
+}
+
+/// By how much the light moves between the sheets, along the slits' order and along the slits, for a gap of one metre.
+pub fn shift(to_sun: math.Vec3, is_flat: bool) -> (f32, f32) {
+    let fall = to_sun.y / to_sun.x
+    let drift = to_sun.z / to_sun.x
+    if is_flat { (fall, drift) } else { (drift, fall) }
+}
+
+/// The shortest way from 0 to x on a ring of this length.
+priv fn ring(x: f32, long: f32) -> f32 { x - long * std.f32.round(x / long) }
+
+@overflow(wrap)
+priv fn chance(a: u32, b: u32) -> f32 {
+    let h = (a * 0x9E3779B1u32) ^ (b * 0x85EBCA77u32)
+    h = (h ^ (h >> 15u32)) * 0xC2B2AE3Du32
+    h = (h ^ (h >> 13u32)) * 0x27D4EB2Fu32
+    ((h ^ (h >> 16u32)) >> 8u32).to_f32() / 16777216.0f32
+}
+
+/// Soft patches, as under a tree, from 0 to 1.
+priv fn leaves(x: f32, y: f32, seed: u32) -> f32 {
+    let x0 = std.f32.floor(x)
+    let y0 = std.f32.floor(y)
+    let fx = x - x0
+    let fy = y - y0
+    let sx = fx * fx * (3.0f32 - 2.0f32 * fx)
+    let sy = fy * fy * (3.0f32 - 2.0f32 * fy)
+    let a = (x0 + 1000.0f32).to_u32()
+    let b = (y0 + 1000.0f32).to_u32() + seed * 7919u32
+    (chance(a, b) * (1.0f32 - sx) + chance(a + 1u32, b) * sx) * (1.0f32 - sy) + (chance(a, b + 1u32) * (1.0f32 - sx) + chance(a + 1u32, b + 1u32) * sx) * sy
+}
+
+/// How far apart the closest two pictures are on the ring of one pitch, as a part of the pitch.
+priv fn spread(shifts: [f32], gap: f32, pitch: f32) -> f32 {
+    let least: f32 = 1.0f32
+    for i in 0..shifts.len() {
+        for j in 0..i { least = std.f32.min(least, std.f32.abs(ring((shifts[i] - shifts[j]) * gap, pitch)) / pitch) }
+    }
+    least
+}
+
+/// Works out the screen. None if a picture has no place at its moment or if the sheets cannot keep the pictures apart.
+pub fn Space.screen(s: Space, moments: [Moment], pictures: view Pictures, wish: Wish) -> Option<Screen> {
+    if moments.len() == 0u64 || pictures.w == 0u32 { return .None }
+    let shape = pictures.w.to_f32() / pictures.h.to_f32()
+    let places: Vec<Place> = []
+    for k in 0..moments.len() {
+        let .Some(p) = s.fit(moments[k].to_sun, shape) else { return .None }
+        places.push(p)
+    }
+    // Pictures that follow each other on one wall share their size, so that nothing jumps.
+    for k in 0..places.len() {
+        for j in 0..places.len() {
+            if places[j].on == places[k].on && places[j].half_h < places[k].half_h { places[k].half_h = places[j].half_h; places[k].half_w = places[j].half_w }
+        }
+    }
+    // Slits go across the way that the sun moves most.
+    let low: (f32, f32) = (1e9f32, 1e9f32)
+    let high: (f32, f32) = (-1e9f32, -1e9f32)
+    for k in 0..moments.len() {
+        let t = shift(moments[k].to_sun, false)
+        low = (std.f32.min(low.0, t.0), std.f32.min(low.1, t.1))
+        high = (std.f32.max(high.0, t.0), std.f32.max(high.1, t.1))
+    }
+    let is_flat = high.1 - low.1 > high.0 - low.0
+    let shifts: Vec<f32> = []
+    for k in 0..moments.len() { shifts.push(shift(moments[k].to_sun, is_flat).0) }
+    let n = moments.len().to_f32()
+    // The gap that keeps the pictures apart best, and of equally good ones the smallest.
+    let gap = wish.thin
+    let apart: f32 = 0.0f32
+    let steps: u32 = 1200u32
+    if moments.len() > 1u64 {
+        for i in 0..(steps + 1u32) {
+            let g = wish.thin + (wish.thick - wish.thin) * i.to_f32() / steps.to_f32()
+            let a = spread(shifts, g, wish.pitch)
+            // The sun is a disc and widens the light of a slit.
+            let clean = a - 2.0f32 * SUN_RADIUS * g / wish.pitch
+            if clean > apart + 0.004f32 { apart = clean; gap = g }
+        }
+        if apart < 0.35f32 / n { return .None }
+    } else { apart = 0.2f32; gap = std.f32.min(wish.thick, 0.04f32) }
+    let slit = wish.pitch * std.f32.clamp(apart * 0.95f32, 0.02f32, 0.3f32)
+
+    let across = if is_flat { s.top - s.sill } else { s.to - s.from }
+    let along = if is_flat { s.to - s.from } else { s.top - s.sill }
+    let columns = std.f32.floor(across / wish.pitch).to_u32()
+    let rows = std.f32.floor(along / wish.row).to_u32()
+    let strips = std.num.clamp((3.0f32 * wish.pitch / slit).to_u32(), 12u32, 64u32)
+    let strip = wish.pitch / strips.to_f32()
+    let inner: Vec<u8> = Vec.filled((columns * strips * rows).to_u64(), 0u8)
+    let wide = columns * strips
+    for m in 0..strips {
+        // Which picture is nearest on the ring, and how far the middle of its light is from here.
+        let u = (m.to_f32() + 0.5f32) * strip
+        let who: u64 = 0u64
+        let off: f32 = 1e9f32
+        for k in 0..shifts.len() {
+            let d = ring(u - slit * 0.5f32 - shifts[k] * gap, wish.pitch)
+            if std.f32.abs(d) < std.f32.abs(off) { off = d; who = k }
+        }
+        let is_between = wish.scatter && std.f32.abs(off) > slit * 1.1f32
+        for r in 0..rows {
+            let v = (r.to_f32() + 0.5f32) * wish.row
+            for i in 0..columns {
+                let at = (r * wide + i * strips + m).to_u64()
+                let here = i.to_f32() * wish.pitch + u
+                if is_between {
+                    let l = leaves(here * 7.0f32 + v * 1.7f32, v * 7.0f32 - here * 1.1f32, m / 4u32)
+                    inner[at] = if l > 0.66f32 { 255u8 } else { 0u8 }
+                    continue
+                }
+                // Light in the middle of this picture's time comes through here instead.
+                let true_u = here - off
+                let y = s.sill + (if is_flat { true_u } else { v })
+                let z = s.from + (if is_flat { v } else { true_u })
+                let to_sun = moments[who].to_sun
+                let (on, q) = s.lands(y, z, to_sun)
+                if on != places[who].on { continue }
+                if pictures.at(moments[who].picture, places[who], q) is .Some(b) { inner[at] = (std.f32.clamp(b, 0.0f32, 1.0f32) * 255.0f32 + 0.5f32).to_u8() }
+            }
+        }
+    }
+    .Some(Screen { space: s, pitch: wish.pitch, slit: slit, gap: gap, row: wish.row, is_flat: is_flat, columns: columns, rows: rows, strips: strips, inner: inner, places: places })
+}
+
+/// What part of the sunlight each cell lets through right now, of what its slit takes in. One value for each slit and
+/// row. The cell sits where its light leaves the inner sheet, see `Screen.moved`.
+pub fn Screen.field(s: view Screen, to_sun: math.Vec3, mut out: Vec<f32>) {
+    let n = (s.columns * s.rows).to_u64()
+    while out.len() < n { out.push(0.0f32) }
+    let strip = s.pitch / s.strips.to_f32()
+    let start = shift(to_sun, s.is_flat).0 * s.gap
+    // The light of a slit falls on a few strips. Their shares are the same behind every slit.
+    let first = std.f32.floor((start - SUN_RADIUS * s.gap) / strip).to_i32()
+    let shares: Vec<f32> = Vec.filled(((s.slit + 2.0f32 * SUN_RADIUS * s.gap) / strip).to_u64() + 3u64, 0.0f32)
+    for a in 0..32u32 {
+        for b in 0..16u32 {
+            // Over the slit, and over the disc of the sun, which is wider in its middle.
+            let t = (b.to_f32() + 0.5f32) / 8.0f32 - 1.0f32
+            let q = start + s.slit * (a.to_f32() + 0.5f32) / 32.0f32 + SUN_RADIUS * s.gap * t
+            let k = std.f32.floor(q / strip).to_i32() - first
+            if k >= 0 && k.to_u64() < shares.len() { shares[k.to_u64()] = shares[k.to_u64()] + std.f32.sqrt(1.0f32 - t * t) }
+        }
+    }
+    let sum: f32 = 0.0f32
+    for k in 0..shares.len() { sum = sum + shares[k] }
+    let wide = (s.columns * s.strips).to_i32()
+    for i in 0..n { out[i] = 0.0f32 }
+    for k in 0..shares.len() {
+        if shares[k] == 0.0f32 { continue }
+        let share = shares[k] / sum / 255.0f32
+        for i in 0..s.columns.to_i32() {
+            let x = i * s.strips.to_i32() + first + k.to_i32()
+            if x < 0 || x >= wide { continue }
+            for r in 0..s.rows.to_u64() { out[r * s.columns.to_u64() + i.to_u64()] = out[r * s.columns.to_u64() + i.to_u64()] + share * s.inner[r * wide.to_u64() + x.to_u64()].to_f32() }
+        }
+    }
+}
+
+/// Which cell of the field belongs to a point of the window, as (column, row) with the middle of the first cell at 0.
+pub fn Screen.cell(s: view Screen, y: f32, z: f32, to_sun: math.Vec3) -> (f32, f32) {
+    let u = if s.is_flat { y - s.space.sill } else { z - s.space.from }
+    let v = if s.is_flat { z - s.space.from } else { y - s.space.sill }
+    ((u - shift(to_sun, s.is_flat).0 * s.gap - s.slit * 0.5f32) / s.pitch, v / s.row - 0.5f32)
+}
+
+/// Whether one exact ray gets through both sheets. For checking everything else.
+pub fn Screen.lets_through(s: view Screen, y: f32, z: f32, to_sun: math.Vec3) -> f32 {
+    if !s.space.is_open(y, z, to_sun, 0.0f32) { return 0.0f32 }
+    let u = if s.is_flat { y - s.space.sill } else { z - s.space.from }
+    let v = if s.is_flat { z - s.space.from } else { y - s.space.sill }
+    let outer = u - shift(to_sun, s.is_flat).0 * s.gap
+    let part = outer / s.pitch - std.f32.floor(outer / s.pitch)
+    if part * s.pitch > s.slit { return 0.0f32 }
+    let x = std.f32.floor(u / s.pitch * s.strips.to_f32()).to_i32()
+    let r = std.f32.floor(v / s.row).to_i32()
+    if x < 0 || r < 0 || x >= (s.columns * s.strips).to_i32() || r >= s.rows.to_i32() { return 0.0f32 }
+    s.inner[(r * (s.columns * s.strips).to_i32() + x).to_u64()].to_f32() / 255.0f32
+}

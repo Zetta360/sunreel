@@ -1,0 +1,12 @@
+Package {
+    name: "room"
+    version: "0.1.0"
+    deps: [
+        Dep { name: "daylight" },
+        Dep { name: "fletch_core", source: .Git { url: "https://github.com/jonathanperis/fletch.git", rev: "a698cc1b7e66b452454d8fef2053343c40eedeeb", path: "pkg/fletch_core" } },
+        Dep { name: "fletch_2d", source: .Git { url: "https://github.com/jonathanperis/fletch.git", rev: "a698cc1b7e66b452454d8fef2053343c40eedeeb", path: "pkg/fletch_2d" } },
+        Dep { name: "fletch_3d", source: .Git { url: "https://github.com/jonathanperis/fletch.git", rev: "a698cc1b7e66b452454d8fef2053343c40eedeeb", path: "pkg/fletch_3d" } },
+        Dep { name: "math", source: .Blood },
+        Dep { name: "image", source: .Blood },
+    ]
+}

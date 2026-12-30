@@ -1,0 +1,390 @@
+namespace room
+
+/// How the room is drawn, to compare.
+@derive(Copy, Eq)
+pub enum Mode {
+    /// One even light in place of the one that was worked out.
+    Flat
+    Baked
+    /// Only that light, on white surfaces and without the sun.
+    LightOnly
+}
+
+@derive(Copy)
+pub struct Loaded {
+    pub mesh: fletch_core.GpuMeshId
+    pub tex: fletch_core.TextureId
+    pub paint: Paint
+    pub casts: bool
+}
+
+pub struct Room {
+    pub parts: Vec<Loaded>
+    pub shader: fletch_core.Shader3DId
+    /// The light of the full hour before now and after now.
+    pub map_a: fletch_core.TextureId
+    pub map_b: fletch_core.TextureId
+    pub scene: fletch_core.RenderTextureId
+    pub glow_a: fletch_core.RenderTextureId
+    pub glow_b: fletch_core.RenderTextureId
+    pub vertices: u64
+    pub triangles: u64
+    pub hour: f32
+    pub plan: Plan
+    book: Book
+    /// What the graphics card has, to change the light in it.
+    meshes: Vec<fletch_3d.Mesh3D>
+    /// Which hour is loaded, counted from the first one of the plan. Below zero at the start.
+    step: i32
+    blend: f32
+    most_a: f32
+    most_b: f32
+    mean_a: f32
+    mean_b: f32
+}
+
+const SHADER: str = "struct Params {
+  sun: vec4f,
+  sky: vec4f,
+  // Which wall each window is in: 1 north, 2 south, 3 west, 4 east, 0 for no window.
+  sides: vec4f,
+  // Along the wall from and to, up from and to.
+  win_a: vec4f,
+  win_b: vec4f,
+  win_c: vec4f,
+  win_d: vec4f,
+  size: vec4f,
+  flat_light: vec4f,
+  blend: vec4f,
+};
+
+fn displace(pos: vec3f, normal: vec3f, uv: vec2f, color: vec4f) -> vec3f {
+  set_varying_0(vertex_tangent());
+  return pos;
+}
+
+// How much of a window a glossy surface reflects from there. The rougher it is and the farther away, the more blurred.
+fn reflected(side: f32, win: vec4f, wpos: vec3f, r: vec3f, rough: f32) -> f32 {
+  if (side < 0.5) { return 0.0; }
+  var speed = -r.z;
+  var far = wpos.z;
+  var along = wpos.x;
+  var drift = r.x;
+  if (side > 1.5) { speed = r.z; far = params.size.y - wpos.z; }
+  if (side > 2.5) { speed = -r.x; far = wpos.x; along = wpos.z; drift = r.z; }
+  if (side > 3.5) { speed = r.x; far = params.size.x - wpos.x; }
+  if (speed < 0.001) { return 0.0; }
+  let t = far / speed;
+  let a = along + drift * t;
+  let y = wpos.y + r.y * t;
+  let blur = 0.02 + rough * rough * t * 0.8;
+  let across = smoothstep(win.x - blur, win.x + blur, a) * (1.0 - smoothstep(win.y - blur, win.y + blur, a));
+  let down = smoothstep(win.z - blur, win.z + blur, y) * (1.0 - smoothstep(win.w - blur, win.w + blur, y));
+  return across * down;
+}
+
+fn shade_3d(wpos: vec3f, normal: vec3f, uv: vec2f, color: vec4f) -> vec4f {
+  let rough = color.a;
+  if (rough < 0.02) {
+    // What is outside: sky above the height of the eye, and hazy ground below it.
+    let away = normalize(wpos - u3d.camera_pos.xyz);
+    let above = params.sky.xyz * mix(vec3f(1.0, 0.98, 0.94), vec3f(0.55, 0.72, 1.0), clamp(away.y * 2.2, 0.0, 1.0));
+    let below = params.sky.xyz * mix(vec3f(0.80, 0.80, 0.76), vec3f(0.34, 0.42, 0.24), clamp(-away.y * 5.0, 0.0, 1.0));
+    return vec4f(mix(below, above, smoothstep(-0.006, 0.006, away.y)) * params.blend.w, 1.0);
+  }
+  let extra = varying_0();
+  let n = normalize(normal);
+  let v = normalize(u3d.camera_pos.xyz - wpos);
+  let l = normalize(u3d.light_dir.xyz);
+  let alb = mix(sample_albedo(uv).xyz, vec3f(0.8), params.sun.w);
+  // The light of the hour before and of the hour after. Walls and floor have it in a picture, all else in its vertices.
+  let map_a = sample_aux(0, extra.xy).xyz;
+  let map_b = sample_aux(1, extra.xy).xyz;
+  let root_a = select(color.xyz, map_a, extra.w < 0.0);
+  let light_a = root_a * root_a * params.blend.x;
+  let light_b = select(extra.xyz, map_b * map_b * params.blend.y, extra.w < 0.0);
+  let baked = mix(mix(light_a, light_b, params.blend.z), params.flat_light.xyz, params.flat_light.w);
+  let ndv = clamp(dot(n, v), 0.001, 1.0);
+  let gloss = 1.0 - rough;
+  let fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0) * gloss * gloss;
+  var lit = alb * baked * (1.0 - fres) + baked * fres * 0.6;
+  let ndl = dot(n, l);
+  if (ndl > 0.0) {
+    let sh = sample_shadow(wpos);
+    let h = normalize(l + v);
+    let ndh = clamp(dot(n, h), 0.0, 1.0);
+    let a = max(rough * rough, 0.02);
+    let a2 = a * a;
+    let d = ndh * ndh * (a2 - 1.0) + 1.0;
+    let k = (rough + 1.0) * (rough + 1.0) * 0.125;
+    let vis = 0.25 / ((ndv * (1.0 - k) + k) * (ndl * (1.0 - k) + k));
+    let f = 0.04 + 0.96 * pow(1.0 - clamp(dot(h, v), 0.0, 1.0), 5.0);
+    let spec = f * vis * a2 / (3.14159 * d * d);
+    lit = lit + params.sun.xyz * (ndl * sh) * (alb * 0.31831 + vec3f(spec));
+  }
+  let r = n * (2.0 * dot(n, v)) - v;
+  let seen = reflected(params.sides.x, params.win_a, wpos, r, rough) + reflected(params.sides.y, params.win_b, wpos, r, rough)
+    + reflected(params.sides.z, params.win_c, wpos, r, rough) + reflected(params.sides.w, params.win_d, wpos, r, rough);
+  lit = lit + params.sky.xyz * (seen * fres * params.sky.w * gloss);
+  return vec4f(lit, 1.0);
+}
+"
+
+priv fn show(mut img: image.Image, paint: Paint) -> fletch_core.TextureId needs { fletch_2d.Draw } {
+    let id = fletch_2d.load_texture_srgb(img)
+    let _ = fletch_2d.gen_texture_mipmaps(id)
+    settle(id, paint)
+    id
+}
+
+/// How a picture is read.
+pub fn settle(id: fletch_core.TextureId, paint: Paint) needs { fletch_2d.Draw } {
+    fletch_2d.set_texture_filter(id, if paint == .Stripes { .Point } else { .Trilinear })
+    fletch_2d.set_texture_anisotropy(id, 8u32)
+    if paint == .Floor { fletch_2d.set_texture_wrap(id, .Repeat) }
+}
+
+/// Why a room could not be loaded.
+@derive(Eq)
+pub enum LoadError {
+    BadPlan { why: str }
+    /// The light file was made for another plan. Work the light out again.
+    OtherLight
+    Shader { why: str }
+}
+
+/// Builds the room and sends it to the graphics card. `w` and `h` are the size of the picture, `samples` smooths edges
+/// where the platform can do that, and `texture` is how many pixels a side the painted surfaces have.
+pub fn Room.load(move plan: Plan, move book: Book, w: u32, h: u32, samples: u32, texture: u32) -> Room needs { fletch_2d.Draw, fletch_3d.Draw3D } fails { LoadError } {
+    if plan.problem() is .Some(why) { fail LoadError.BadPlan { why: why } }
+    let all = plan.scene()
+    let spots = (LIGHT_W * LIGHT_H).to_u64()
+    for i in 0..all.len() { if !all[i].is_outside { spots = spots + all[i].pos.len() } }
+    if book.mark != plan.mark() || book.spots != spots { fail LoadError.OtherLight }
+    let parts: Vec<Loaded> = []
+    let meshes: Vec<fletch_3d.Mesh3D> = []
+    let vertices: u64 = 0u64
+    let triangles: u64 = 0u64
+    let stripes = fletch_core.TextureId.NONE
+    for i in 0..all.len() {
+        let mesh = fletch_3d.Mesh3D { vertices: Vec.with_capacity(all[i].pos.len()), indices: all[i].idx.clone(), tangents: Vec.with_capacity(all[i].pos.len()) }
+        for v in 0..all[i].pos.len() {
+            // Roughness travels in the fourth part of the colour. Nearly zero means the outside.
+            let rough = (std.f32.clamp(all[i].rough[v], 0.0f32, 1.0f32) * 255.0f32 + 0.5f32).to_u8()
+            mesh.vertices.push(fletch_3d.Vertex3D.new(all[i].pos[v], all[i].nrm[v], all[i].uv[v], fletch_core.Rgba.new(0u8, 0u8, 0u8, rough)))
+            let m = all[i].on_map[v]
+            mesh.tangents.push(if m.x > daylight.OWN_LIGHT { math.Vec4.new(m.x, m.y, 0.0f32, -1.0f32) } else { math.Vec4.new(0.0f32, 0.0f32, 0.0f32, 1.0f32) })
+        }
+        vertices = vertices + mesh.vertices.len()
+        triangles = triangles + mesh.indices.len() / 3u64
+        let paint = all[i].paint
+        let tex = if paint == .Stripes && stripes != fletch_core.TextureId.NONE { stripes } else { show(mut plan.picture(all[i], texture), paint) }
+        if paint == .Stripes { stripes = tex }
+        parts.push(Loaded { mesh: fletch_3d.load_mesh_gpu(mesh), tex: tex, paint: paint, casts: all[i].casts })
+        meshes.push(move mesh)
+    }
+    let shader = try { fletch_3d.load_shader_3d_wgsl("room", SHADER)? } catch {
+        fletch_2d.ShaderError.CompileFailed { message } => fail LoadError.Shader { why: message },
+        _ => fail LoadError.Shader { why: "no shader" },
+    }
+    let sides: [f32; 4] = [0.0f32; 4]
+    let names: [str; 4] = ["win_a", "win_b", "win_c", "win_d"]
+    let n: u64 = 0u64
+    for i in 0..plan.openings.len() {
+        let o = plan.openings[i]
+        if o.kind != .Window { continue }
+        sides[n] = match o.wall { .North => 1.0f32, .South => 2.0f32, .West => 3.0f32, .East => 4.0f32 }
+        let _ = fletch_3d.set_shader_3d_vec4(shader, names[n], math.Vec4.new(o.from + FRAME, o.from + o.wide - FRAME, o.sill + FRAME, o.sill + o.high - FRAME))
+        n = n + 1u64
+    }
+    let _ = fletch_3d.set_shader_3d_vec4(shader, "sides", math.Vec4.new(sides[0], sides[1], sides[2], sides[3]))
+    let _ = fletch_3d.set_shader_3d_vec4(shader, "size", math.Vec4.new(plan.wide, plan.deep, plan.high, 0.0f32))
+    Room {
+        parts: parts,
+        shader: shader,
+        map_a: fletch_core.TextureId.NONE,
+        map_b: fletch_core.TextureId.NONE,
+        scene: fletch_2d.load_render_texture_hdr(w, h, samples),
+        glow_a: fletch_2d.load_render_texture_hdr(w / 2u32, h / 2u32, 1u32),
+        glow_b: fletch_2d.load_render_texture_hdr(w / 4u32, h / 4u32, 1u32),
+        vertices: vertices,
+        triangles: triangles,
+        hour: 0.0f32,
+        plan: move plan,
+        book: move book,
+        meshes: meshes,
+        step: -1i32,
+        blend: 0.0f32,
+        most_a: 1.0f32,
+        most_b: 1.0f32,
+        mean_a: 1.0f32,
+        mean_b: 1.0f32,
+    }
+}
+
+/// Gives the picture another size. The room itself stays as it is, so this is quick.
+pub fn Room.resize(mut room: Room, w: u32, h: u32, samples: u32) needs { fletch_2d.Draw } {
+    let _ = fletch_2d.unload_render_texture(room.scene)
+    let _ = fletch_2d.unload_render_texture(room.glow_a)
+    let _ = fletch_2d.unload_render_texture(room.glow_b)
+    room.scene = fletch_2d.load_render_texture_hdr(w, h, samples)
+    room.glow_a = fletch_2d.load_render_texture_hdr(w / 2u32, h / 2u32, 1u32)
+    room.glow_b = fletch_2d.load_render_texture_hdr(w / 4u32, h / 4u32, 1u32)
+}
+
+priv fn strongest(light: [math.Vec3]) -> f32 {
+    let most: f32 = 1e-6f32
+    for i in 0..light.len() { most = std.f32.max(most, std.f32.max(light[i].x, std.f32.max(light[i].y, light[i].z))) }
+    most
+}
+
+/// How bright the walls, floor and ceiling are on average.
+priv fn mean(light: [math.Vec3]) -> f32 {
+    let n = (LIGHT_W * LIGHT_H).to_u64()
+    let sum: f32 = 0.0f32
+    for i in 0..n { sum = sum + light[i].y }
+    sum / n.to_f32()
+}
+
+priv fn map_of(light: [math.Vec3], most: f32) -> fletch_core.TextureId needs { fletch_2d.Draw } {
+    let img = image.Image { w: LIGHT_W, h: LIGHT_H, pixels: Vec.filled((LIGHT_W * LIGHT_H * 4u32).to_u64(), 255u8) }
+    for y in 0..LIGHT_H {
+        for x in 0..LIGHT_W {
+            let i = (y * LIGHT_W + x).to_u64()
+            // Rounding up or down by chance, because 8 bits alone show as stripes on a large wall.
+            let grain = hash(3u32, x, y)
+            img.pixels[i * 4u64] = byte(light[i].x, most, grain)
+            img.pixels[i * 4u64 + 1u64] = byte(light[i].y, most, grain)
+            img.pixels[i * 4u64 + 2u64] = byte(light[i].z, most, grain)
+        }
+    }
+    let id = fletch_2d.load_texture_from_image(img)
+    fletch_2d.set_texture_filter(id, .Bilinear)
+    id
+}
+
+/// Sets the time of day, within the hours of the plan. True if the light of another hour had to be loaded, which takes
+/// a little longer than a frame without that.
+pub fn Room.set_hour(mut room: Room, hour: f32) -> bool needs { fletch_2d.Draw, fletch_3d.Draw3D } {
+    let first = room.plan.place.first_hour.to_f32()
+    let last = room.plan.place.last_hour.to_f32()
+    room.hour = std.f32.clamp(hour, first, last)
+    let step = std.f32.min(std.f32.floor(room.hour - first), last - first - 1.0f32)
+    room.blend = room.hour - first - step
+    if step.to_i32() == room.step { return false }
+    let now = room.plan.place.first_hour + step.to_u32()
+    let a = room.book.at(room.plan.place, now)
+    let b = room.book.at(room.plan.place, now + 1u32)
+    room.most_a = strongest(a)
+    room.most_b = strongest(b)
+    room.mean_a = mean(a)
+    room.mean_b = mean(b)
+    let at = (LIGHT_W * LIGHT_H).to_u64()
+    for i in 0..room.meshes.len() {
+        // What is outside has no light of its own in the file.
+        if i == OUTSIDE { continue }
+        for v in 0..room.meshes[i].vertices.len() {
+            if room.meshes[i].tangents[v].w > 0.0f32 {
+                let old = room.meshes[i].vertices[v].color
+                room.meshes[i].vertices[v].color = fletch_core.Rgba.new(byte(a[at].x, room.most_a, 0.5f32), byte(a[at].y, room.most_a, 0.5f32), byte(a[at].z, room.most_a, 0.5f32), old.a)
+                room.meshes[i].tangents[v] = math.Vec4.new(b[at].x, b[at].y, b[at].z, 1.0f32)
+            }
+            at = at + 1u64
+        }
+        // Not `update_mesh_gpu`: in the browser it leaves out the tangents, and those hold the light of the hour after.
+        let _ = fletch_3d.unload_mesh_gpu(room.parts[i].mesh)
+        room.parts[i].mesh = fletch_3d.load_mesh_gpu(room.meshes[i])
+    }
+    if room.step >= 0i32 {
+        let _ = fletch_2d.unload_texture(room.map_a)
+        let _ = fletch_2d.unload_texture(room.map_b)
+    }
+    room.show_maps(map_of(a, room.most_a), map_of(b, room.most_b))
+    room.step = step.to_i32()
+    true
+}
+
+pub fn Room.show_maps(mut room: Room, a: fletch_core.TextureId, b: fletch_core.TextureId) needs { fletch_3d.Draw3D } {
+    room.map_a = a
+    room.map_b = b
+    let _ = fletch_3d.set_shader_3d_texture_slot(room.shader, 0u32, a)
+    let _ = fletch_3d.set_shader_3d_texture_slot(room.shader, 1u32, b)
+}
+
+/// Like an eye that gets used to the dark, but only partly, so that evening still looks like evening.
+pub fn Room.exposure(room: view Room) -> f32 {
+    0.95f32 * std.f32.pow(std.f32.max(room.mean_a + (room.mean_b - room.mean_a) * room.blend, 0.01f32), -0.6f32)
+}
+
+/// Draws the room at the hour that was set. `softness` is how soft the edges of the sun's shadows are, 5 looks right.
+pub fn Room.draw(room: view Room, cam: fletch_3d.Camera3D, mode: Mode, exposure: f32, softness: f32) needs { fletch_2d.Draw, fletch_3d.Draw3D } {
+    let day = room.plan.place.day(room.hour)
+    // A sun below the ground sends nothing, but its shadow still needs a direction.
+    let to_sun = math.Vec3.new(day.to_sun.x, std.f32.max(day.to_sun.y, 0.02f32), day.to_sun.z).normalize_or_zero()
+    let same_place = math.Mat4.IDENTITY
+    // The shadow covers the room and its walls.
+    let centre = math.Vec3.new(room.plan.wide * 0.5f32, room.plan.high * 0.5f32, room.plan.deep * 0.5f32)
+    let reach = centre.length() + 2.0f32 * THICK
+    let shadow = fletch_3d.ShadowConfig.ortho_for_light(to_sun, centre, reach, 0.5f32, reach * 2.0f32 + 8.0f32, 2048u32, 0.0012f32, 1.0f32)
+    // The softer shadow only comes with two cascades. Both cover the same room here.
+    let both = fletch_3d.CsmShadowConfig { cascade0: shadow.clone(), cascade1: shadow.clone(), split_dist: 100.0f32, pcss_radius: softness, enabled: true }
+    for pass in 0..2u32 {
+        if softness > 0.0f32 { fletch_3d.begin_shadow_cascade_3d(pass, both) } else if pass == 0u32 { fletch_3d.begin_shadow_pass_3d(shadow) } else { continue }
+        for i in 0..room.parts.len() {
+            let p = room.parts[i]
+            if p.casts { fletch_3d.draw_mesh_gpu(p.mesh, same_place, p.tex, fletch_core.WHITE) }
+        }
+        fletch_3d.end_shadow_pass_3d()
+    }
+
+    let full = fletch_core.RectF.new(0.0f32, 0.0f32, room.scene.width.to_f32(), room.scene.height.to_f32())
+    fletch_2d.begin_texture_mode(room.scene)
+    fletch_2d.clear_background(fletch_core.Rgba.rgb(92u8, 107u8, 128u8))
+    fletch_3d.begin_mode_3d(cam)
+    fletch_3d.set_light_3d(fletch_3d.DirLight { dir: to_sun, color: fletch_core.WHITE, ambient: 0.0f32, intensity: 1.0f32 })
+    let only_light = if mode == .LightOnly { 1.0f32 } else { 0.0f32 }
+    let k = 1.0f32 - only_light
+    let _ = fletch_3d.set_shader_3d_vec4(room.shader, "sun", math.Vec4.new(day.sun.x * k, day.sun.y * k, day.sun.z * k, only_light))
+    let _ = fletch_3d.set_shader_3d_vec4(room.shader, "sky", math.Vec4.new(day.sky.x, day.sky.y, day.sky.z, k))
+    let _ = fletch_3d.set_shader_3d_vec4(room.shader, "flat_light", math.Vec4.new(0.62f32, 0.60f32, 0.57f32, if mode == .Flat { 1.0f32 } else { 0.0f32 }))
+    let _ = fletch_3d.set_shader_3d_vec4(room.shader, "blend", math.Vec4.new(room.most_a, room.most_b, room.blend, 0.30f32))
+    fletch_3d.begin_shader_mode_3d(room.shader, 0.0f32)
+    for i in 0..room.parts.len() {
+        let p = room.parts[i]
+        fletch_3d.draw_mesh_gpu(p.mesh, same_place, p.tex, fletch_core.WHITE)
+    }
+    fletch_3d.end_shader_mode_3d()
+    fletch_3d.end_mode_3d()
+    fletch_2d.end_texture_mode()
+
+    let lit = fletch_2d.render_texture_color(room.scene)
+    let half = fletch_core.RectF.new(0.0f32, 0.0f32, room.glow_a.width.to_f32(), room.glow_a.height.to_f32())
+    let quarter = fletch_core.RectF.new(0.0f32, 0.0f32, room.glow_b.width.to_f32(), room.glow_b.height.to_f32())
+    fletch_2d.begin_texture_mode(room.glow_a)
+    fletch_2d.clear_background(fletch_core.BLACK)
+    fletch_2d.draw_postfx(fletch_2d.PostFxPass.dual_kawase_down(2.2f32, 0.6f32, 1.35f32), lit, half, 0.0f32)
+    fletch_2d.end_texture_mode()
+    fletch_2d.begin_texture_mode(room.glow_b)
+    fletch_2d.clear_background(fletch_core.BLACK)
+    fletch_2d.draw_postfx(fletch_2d.PostFxPass.dual_kawase_down(0.0f32, 0.0f32, 1.55f32), fletch_2d.render_texture_color(room.glow_a), quarter, 0.0f32)
+    fletch_2d.end_texture_mode()
+
+    fletch_2d.clear_background(fletch_core.BLACK)
+    fletch_2d.draw_postfx(fletch_2d.PostFxPass.agx(exposure, 1.32f32, 2.2f32, 1.28f32), lit, full, 0.0f32)
+    fletch_2d.begin_blend_mode(.Additive)
+    fletch_2d.draw_postfx(fletch_2d.PostFxPass.dual_kawase_up(0.05f32, 1.55f32), fletch_2d.render_texture_color(room.glow_b), full, 0.0f32)
+    fletch_2d.end_blend_mode()
+}
+
+/// A camera at `eye` that looks at `target`. `fov` is how many degrees it sees from bottom to top.
+pub fn look(eye: math.Vec3, target: math.Vec3, fov: f32) -> fletch_3d.Camera3D {
+    fletch_3d.Camera3D {
+        position: eye,
+        target: target,
+        up: math.Vec3.Y,
+        fovy: fov,
+        projection: .Perspective,
+        z_near: 0.1f32,
+        z_far: 60.0f32,
+    }
+}

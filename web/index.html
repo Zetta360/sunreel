@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Daylight Room: real daylight in the browser</title>
+<meta name="description" content="Two furnished rooms with daylight that is calculated bounce by bounce. Change the time of day and look around. Written in Blood.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Daylight Room">
+<meta property="og:description" content="Two furnished rooms with daylight that is calculated bounce by bounce. Change the time of day and look around.">
+<meta property="og:url" content="https://zetta360.github.io/daylight-room/">
+<meta property="og:image" content="https://zetta360.github.io/daylight-room/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A living room in the late afternoon sun">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1b1916">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23241f1a'/%3E%3Cpath d='M7 7h11v11H7z' fill='%23f6d9a0'/%3E%3Cpath d='M13 25l5-7h9l-4 7z' fill='%23e08a4a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./page.css">
+<link rel="modulepreload" href="./viewer.mjs">
+<link rel="modulepreload" href="./bridge.mjs">
+<link rel="modulepreload" href="./wgsl.mjs">
+<script type="module" src="./page.mjs"></script>
+
+<main id="stage" aria-busy="true"></main>
+
+<header>
+  <h1>Daylight Room</h1>
+  <fieldset id="rooms">
+    <legend class="unseen">Room</legend>
+    <label><input type="radio" name="room" value="living" checked><span>Living room</span></label>
+    <label><input type="radio" name="room" value="reading"><span>Reading room</span></label>
+  </fieldset>
+  <button id="about-open" type="button">About</button>
+</header>
+
+<p id="message" role="status">Loading the light</p>
+
+<section id="day" aria-label="Time of day">
+  <button id="play" type="button" aria-pressed="false" aria-label="Let the day go by"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="go" d="M8 5l11 7-11 7z"/><path class="wait" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+  <output id="clock" for="time">16:30</output>
+  <input id="time" type="range" min="480" max="1140" step="5" value="990" aria-label="Time of day">
+  <label id="light"><input id="only-light" type="checkbox"><span>Light only</span></label>
+</section>
+
+<dialog id="about" aria-labelledby="about-title">
+  <h2 id="about-title" tabindex="-1" autofocus>How the light gets there</h2>
+  <p>Every spot of this room has looked around in thousands of directions and added up the light it saw, again and again, until nothing changed any more. That is how daylight gets from the floor to the wall to the ceiling. It took a few minutes, once. Your browser blends the hours, and draws the direct sun and its shadows live.</p>
+  <p>Turn on <b>Light only</b> to see the calculated light by itself, without colours and without the direct sun.</p>
+  <dl id="facts"></dl>
+  <p>The calculation and the drawing are written in <a href="https://github.com/anomalyco/blood">Blood</a> with the engine <a href="https://github.com/jonathanperis/fletch">Fletch</a>. The <a href="https://github.com/Zetta360/daylight-room">source</a> is open. Made by <a href="https://www.zetta360.com">Zetta360</a>. <a href="./licences.txt">Licences</a></p>
+  <h3>Getting around</h3>
+  <p>Drag to walk around the room, up and down to change your height. Pinch or scroll to zoom. On a keyboard, choose the picture and use the arrow keys, plus and minus.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<noscript><style>#message, #day, #rooms, #about-open { display: none }</style><img src="./living-room.jpg" alt="A living room in the late afternoon sun" style="position:fixed;inset:0;width:100%;height:100%;object-fit:cover"></noscript>
+</html>

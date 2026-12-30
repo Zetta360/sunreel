@@ -1,0 +1,153 @@
+namespace daylight
+
+priv fn v(x: f32, y: f32, z: f32) -> math.Vec3 { math.Vec3.new(x, y, z) }
+
+/// A flat piece of `n` x `n` squares. It faces a x b.
+priv fn sheet(mut m: Model, at: math.Vec3, a: math.Vec3, b: math.Vec3, n: u32, ink: u8) {
+    let first = m.pos.len().to_u32()
+    let facing = a.cross(b).normalize_or_zero()
+    let centre = at.add(a.scale(0.5f32)).add(b.scale(0.5f32))
+    for j in 0..(n + 1u32) {
+        for i in 0..(n + 1u32) {
+            let p = at.add(a.scale(i.to_f32() / n.to_f32())).add(b.scale(j.to_f32() / n.to_f32()))
+            m.pos.push(p)
+            m.on_map.push(math.Vec2.new(OWN_LIGHT, 0.0f32))
+            // A hair off the surface and away from its edges, so that no look slips out through a corner.
+            m.spots.push(Spot { at: p.add(centre.sub(p).scale(0.002f32)).add(facing.scale(0.002f32)), facing: facing })
+        }
+    }
+    for j in 0..n {
+        for i in 0..n {
+            let k = first + j * (n + 1u32) + i
+            let corners: [u32; 6] = [k, k + 1u32, k + n + 2u32, k, k + n + 2u32, k + n + 1u32]
+            for c in 0..6u64 { m.idx.push(corners[c]) }
+            m.ink.push(ink)
+            m.ink.push(ink)
+        }
+    }
+}
+
+/// A box of 2 x 2 x 2 metres, seen from inside, with a hole of 1 x 1 metre in the middle of its top.
+priv fn box_with_hole(colour: math.Vec3, n: u32) -> Model {
+    let m = Model { pos: [], idx: [], on_map: [], ink: [], inks: [colour], spots: [] }
+    sheet(mut m, v(0.0f32, 0.0f32, 0.0f32), v(0.0f32, 0.0f32, 2.0f32), v(2.0f32, 0.0f32, 0.0f32), n, 0u8)
+    sheet(mut m, v(0.0f32, 0.0f32, 0.0f32), v(2.0f32, 0.0f32, 0.0f32), v(0.0f32, 2.0f32, 0.0f32), n, 0u8)
+    sheet(mut m, v(0.0f32, 0.0f32, 2.0f32), v(0.0f32, 2.0f32, 0.0f32), v(2.0f32, 0.0f32, 0.0f32), n, 0u8)
+    sheet(mut m, v(0.0f32, 0.0f32, 0.0f32), v(0.0f32, 2.0f32, 0.0f32), v(0.0f32, 0.0f32, 2.0f32), n, 0u8)
+    sheet(mut m, v(2.0f32, 0.0f32, 0.0f32), v(0.0f32, 0.0f32, 2.0f32), v(0.0f32, 2.0f32, 0.0f32), n, 0u8)
+    let k = n / 2u32
+    sheet(mut m, v(0.0f32, 2.0f32, 0.0f32), v(0.5f32, 0.0f32, 0.0f32), v(0.0f32, 0.0f32, 2.0f32), k, 0u8)
+    sheet(mut m, v(1.5f32, 2.0f32, 0.0f32), v(0.5f32, 0.0f32, 0.0f32), v(0.0f32, 0.0f32, 2.0f32), k, 0u8)
+    sheet(mut m, v(0.5f32, 2.0f32, 0.0f32), v(1.0f32, 0.0f32, 0.0f32), v(0.0f32, 0.0f32, 0.5f32), k, 0u8)
+    sheet(mut m, v(0.5f32, 2.0f32, 1.5f32), v(1.0f32, 0.0f32, 0.0f32), v(0.0f32, 0.0f32, 0.5f32), k, 0u8)
+    m
+}
+
+test "every triangle of the box faces inwards" {
+    let m = box_with_hole(math.Vec3.ONE, 4u32)
+    let centre = v(1.0f32, 1.0f32, 1.0f32)
+    for t in 0..(m.idx.len() / 3u64) {
+        let a = m.pos[m.idx[t * 3u64].to_u64()]
+        let b = m.pos[m.idx[t * 3u64 + 1u64].to_u64()]
+        let c = m.pos[m.idx[t * 3u64 + 2u64].to_u64()]
+        assert b.sub(a).cross(c.sub(a)).dot(centre.sub(a)) > 0.0f32
+    }
+}
+
+test "the tree finds the same as trying every triangle" {
+    let tris: Vec<Tri> = []
+    for i in 0..400u32 {
+        let p = v(unit(mix(i * 9u32 + 1u32)), unit(mix(i * 9u32 + 2u32)), unit(mix(i * 9u32 + 3u32)))
+        let a = v(unit(mix(i * 9u32 + 4u32)) - 0.5f32, unit(mix(i * 9u32 + 5u32)) - 0.5f32, unit(mix(i * 9u32 + 6u32)) - 0.5f32).scale(0.3f32)
+        let b = v(unit(mix(i * 9u32 + 7u32)) - 0.5f32, unit(mix(i * 9u32 + 8u32)) - 0.5f32, unit(mix(i * 9u32 + 9u32)) - 0.5f32).scale(0.3f32)
+        tris.push(Tri { a: p, ab: a, ac: b, id: i })
+    }
+    let all = tris.clone()
+    let tree = Tree.new(move tris)
+    let hits: u32 = 0u32
+    for r in 0..600u32 {
+        let o = v(unit(mix(r + 50000u32)), unit(mix(r + 60000u32)), unit(mix(r + 70000u32)))
+        let d = look(math.Vec3.Y, r, 600u32, r)
+        let best = NOTHING
+        let far = FAR
+        for i in 0..all.len() {
+            // One triangle alone is a tree of one box.
+            let one: Vec<Tri> = [all[i]]
+            let h = Tree.new(move one).find(o, d, false)
+            if h.id != NOTHING && h.far < far { far = h.far; best = h.id }
+        }
+        assert tree.find(o, d, false).id == best
+        assert (tree.find(o, d, true).id == NOTHING) == (best == NOTHING)
+        if best != NOTHING { hits = hits + 1u32 }
+    }
+    assert hits > 200u32 && hits < 600u32
+}
+
+test "alone under the open sky" {
+    let m = Model { pos: [], idx: [], on_map: [], ink: [], inks: [], spots: [
+        Spot { at: math.Vec3.ZERO, facing: math.Vec3.Y },
+        Spot { at: math.Vec3.ZERO, facing: math.Vec3.X },
+    ] }
+    let a = provide { std.tasks.PoolTasks } { m.solve([], Effort { draft: 256u32, final: 4096u32, bounces: 2u32 }) }
+    assert std.f32.abs(a.light[0].x - 1.0f32) < 1e-4f32
+    assert std.f32.abs(a.light[1].x) < 1e-4f32
+    assert std.f32.abs(a.light[2].x - 0.5f32) < 0.002f32
+    assert std.f32.abs(a.light[3].x - 0.5f32) < 0.002f32
+}
+
+test "light through a hole in a black box is what the textbook says" {
+    let m = box_with_hole(math.Vec3.ZERO, 4u32)
+    // On the floor, right under the corner of the hole and under its middle.
+    let first = m.spots.len()
+    m.spots.push(Spot { at: v(1.0f32, 0.0f32, 1.0f32), facing: math.Vec3.Y })
+    m.spots.push(Spot { at: v(0.5f32, 0.0f32, 0.5f32), facing: math.Vec3.Y })
+    let a = provide { std.tasks.PoolTasks } { m.solve([], Effort { draft: 64u32, final: 16384u32, bounces: 1u32 }) }
+    // Share of what a point sees that is a rectangle w x h, straight above from its corner, at distance 1.
+    let corner_half = corner_view(0.25f32, 0.25f32)
+    let corner_whole = corner_view(0.5f32, 0.5f32)
+    assert std.f32.abs(a.light[first * 2u64].x / (4.0f32 * corner_half) - 1.0f32) < 0.01f32
+    assert std.f32.abs(a.light[(first + 1u64) * 2u64].x / corner_whole - 1.0f32) < 0.01f32
+}
+
+/// The share of the light that a rectangle sends to a point under its corner. `x` and `y` are its sides over its height.
+priv fn corner_view(x: f32, y: f32) -> f32 {
+    let a = std.f32.sqrt(1.0f32 + x * x)
+    let b = std.f32.sqrt(1.0f32 + y * y)
+    (x / a * std.f32.atan2(y / a, 1.0f32) + y / b * std.f32.atan2(x / b, 1.0f32)) / std.f32.TAU
+}
+
+/// What the surfaces swallow and what leaves through the hole, over what came in. `k` is the part of the answer.
+priv fn balance(m: view Model, a: view Answer, surface: u64, colour: f32, k: u64, sunlit: f32, came_in: f32) -> f32 {
+    let swallowed: f32 = sunlit * (1.0f32 - colour)
+    for t in 0..(m.idx.len() / 3u64) {
+        let p = m.pos[m.idx[t * 3u64].to_u64()]
+        let area = m.pos[m.idx[t * 3u64 + 1u64].to_u64()].sub(p).cross(m.pos[m.idx[t * 3u64 + 2u64].to_u64()].sub(p)).length() * 0.5f32
+        let mean: f32 = 0.0f32
+        for c in 0..3u64 { mean = mean + a.light[m.idx[t * 3u64 + c].to_u64() * a.parts + k].x / 3.0f32 }
+        swallowed = swallowed + area * std.f32.PI * mean * (1.0f32 - colour)
+    }
+    let out: f32 = 0.0f32
+    let holes = m.spots.len() - surface
+    for i in surface..m.spots.len() { out = out + a.light[i * a.parts + k].x * std.f32.PI / holes.to_f32() }
+    (swallowed + out) / came_in
+}
+
+test "no light is lost or made up, with the sky and with the sun" {
+    let colour: f32 = 0.7f32
+    let m = box_with_hole(math.Vec3.splat(colour), 24u32)
+    let surface = m.spots.len()
+    // Eyes all over the hole that look back in: what they see is what leaves.
+    for j in 0..12u32 {
+        for i in 0..12u32 {
+            m.spots.push(Spot { at: v(0.5f32 + (i.to_f32() + 0.5f32) / 12.0f32, 2.0f32, 0.5f32 + (j.to_f32() + 0.5f32) / 12.0f32), facing: math.Vec3.NEG_Y })
+        }
+    }
+    let to_sun = v(0.2f32, 1.0f32, 0.1f32).normalize_or_zero()
+    let a = provide { std.tasks.PoolTasks } { m.solve([to_sun], Effort { draft: 256u32, final: 1024u32, bounces: 24u32 }) }
+    assert a.hidden == 0u64
+    let sky = balance(m, a, surface, colour, SKY, 0.0f32, std.f32.PI)
+    let sun = balance(m, a, surface, colour, FIRST_SUN, to_sun.y, to_sun.y)
+    assert std.f32.abs(sky - 1.0f32) < 0.01f32
+    assert std.f32.abs(sun - 1.0f32) < 0.01f32
+    assert a.change < 0.001f32
+}

@@ -1,0 +1,296 @@
+namespace room
+
+// The furniture, made of rounded boxes and turned profiles. Every piece stands on its middle and faces south (+Z).
+
+const MAIN: u32 = 0u32
+const ACCENT: u32 = 1u32
+/// How many metres one furniture texture covers.
+const TEXTURE_METRES: f32 = 2.6f32
+
+pub struct Shape {
+    pub pos: Vec<math.Vec3> = []
+    pub nrm: Vec<math.Vec3> = []
+    pub uv: Vec<math.Vec2> = []
+    pub idx: Vec<u32> = []
+    /// The longest step across a flat side, so that light stored per vertex has somewhere to live.
+    pub step: f32 = 0.16f32
+}
+
+pub fn Shape.new() -> Shape { Shape { pos: [], nrm: [], uv: [], idx: [] } }
+
+priv fn vertex(mut s: Shape, p: math.Vec3, n: math.Vec3, u: f32, v: f32, zone: u32) {
+    let across = std.f32.clamp(u / TEXTURE_METRES, 0.0f32, 1.0f32)
+    let down = std.f32.clamp(v / TEXTURE_METRES, 0.0f32, 1.0f32)
+    s.pos.push(p)
+    s.nrm.push(n)
+    s.uv.push(math.Vec2.new(zone.to_f32() * 0.5f32 + 0.02f32 + 0.46f32 * across, 0.02f32 + 0.96f32 * down))
+}
+
+priv fn same(s: view Shape, a: u32, b: u32) -> bool {
+    s.pos[a.to_u64()].distance_sq(s.pos[b.to_u64()]) < 1e-12f32
+}
+
+priv fn triangle(mut s: Shape, a: u32, b: u32, c: u32) {
+    if same(s, a, b) || same(s, b, c) || same(s, a, c) { return }
+    s.idx.push(a)
+    s.idx.push(b)
+    s.idx.push(c)
+}
+
+/// Joins the last `columns` x `rows` vertices, which start at `first`.
+priv fn stitch(mut s: Shape, first: u32, columns: u32, rows: u32) {
+    for j in 0..(rows - 1u32) {
+        for i in 0..(columns - 1u32) {
+            let a = first + j * columns + i
+            let d = a + columns
+            triangle(mut s, a, a + 1u32, d + 1u32)
+            triangle(mut s, a, d + 1u32, d)
+        }
+    }
+}
+
+/// Points across one side of a rounded box: close together on the edges, long steps across the middle.
+priv fn steps(half: f32, radius: f32, detail: u32, longest: f32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    let flat = half - radius
+    for i in 0..(detail + 1u32) {
+        let t = 1.0f32 - i.to_f32() / detail.to_f32()
+        out.push(-flat - radius * std.f32.tan(std.f32.PI / 4.0f32 * t))
+    }
+    let middle = std.f32.ceil(2.0f32 * flat / longest)
+    let k = 1.0f32
+    while k < middle {
+        out.push(-flat + 2.0f32 * flat * k / middle)
+        k = k + 1.0f32
+    }
+    for i in 0..(detail + 1u32) {
+        out.push(flat + radius * std.f32.tan(std.f32.PI / 4.0f32 * i.to_f32() / detail.to_f32()))
+    }
+    out
+}
+
+/// A box with rounded edges, centred on cx, cz with its underside at y.
+pub fn box(mut s: Shape, cx: f32, y: f32, cz: f32, w: f32, h: f32, d: f32, radius: f32, detail: u32, zone: u32) {
+    let half: [f32; 3] = [w * 0.5f32, h * 0.5f32, d * 0.5f32]
+    let r = std.f32.min(radius, std.f32.min(half[0u64], std.f32.min(half[1u64], half[2u64])))
+    for axis in 0..3u64 {
+        for far in 0..2u64 {
+            let side = if far == 1u64 { 1.0f32 } else { -1.0f32 }
+            let u = if far == 1u64 { (axis + 1u64) % 3u64 } else { (axis + 2u64) % 3u64 }
+            let v = if far == 1u64 { (axis + 2u64) % 3u64 } else { (axis + 1u64) % 3u64 }
+            let us = steps(half[u], r, detail, s.step)
+            let vs = steps(half[v], r, detail, s.step)
+            let first = s.pos.len().to_u32()
+            for j in 0..vs.len() {
+                for i in 0..us.len() {
+                    let q: [f32; 3] = [0.0f32; 3]
+                    q[axis] = side * half[axis]
+                    q[u] = us[i]
+                    q[v] = vs[j]
+                    let inner = math.Vec3.new(
+                        std.f32.clamp(q[0u64], -(half[0u64] - r), half[0u64] - r),
+                        std.f32.clamp(q[1u64], -(half[1u64] - r), half[1u64] - r),
+                        std.f32.clamp(q[2u64], -(half[2u64] - r), half[2u64] - r),
+                    )
+                    let away = math.Vec3.new(q[0u64], q[1u64], q[2u64]).sub(inner)
+                    let long = away.length()
+                    let straight: [f32; 3] = [0.0f32; 3]
+                    straight[axis] = side
+                    let n = if long < 1e-6f32 { math.Vec3.new(straight[0u64], straight[1u64], straight[2u64]) } else { away.scale(1.0f32 / long) }
+                    let p = math.Vec3.new(cx, y + h * 0.5f32, cz).add(inner).add(n.scale(r))
+                    vertex(mut s, p, n, us[i] + half[u], vs[j] + half[v], zone)
+                }
+            }
+            stitch(mut s, first, us.len().to_u32(), vs.len().to_u32())
+        }
+    }
+}
+
+/// Spins one strip of (radius, height) points around the vertical line at cx, cz.
+priv fn lathe(mut s: Shape, y: f32, segments: u32, zone: u32, strip: [math.Vec2]) {
+    let widest: f32 = 0.0f32
+    for i in 0..strip.len() { widest = std.f32.max(widest, strip[i].x) }
+    let first = s.pos.len().to_u32()
+    let along: f32 = 0.0f32
+    for j in 0..strip.len() {
+        if j > 0u64 { along = along + strip[j].distance(strip[j - 1u64]) }
+        let before = strip[if j == 0u64 { 0u64 } else { j - 1u64 }]
+        let after = strip[if j + 1u64 >= strip.len() { j } else { j + 1u64 }]
+        let slope = after.sub(before)
+        let long = std.f32.max(slope.length(), 1e-8f32)
+        let outward = slope.y / long
+        for i in 0..(segments + 1u32) {
+            let angle = std.f32.TAU * i.to_f32() / segments.to_f32()
+            let sc = std.f32.sin_cos(angle)
+            vertex(
+                mut s,
+                math.Vec3.new(strip[j].x * sc.0, y + strip[j].y, strip[j].x * sc.1),
+                math.Vec3.new(outward * sc.0, -slope.x / long, outward * sc.1),
+                angle * widest, along, zone,
+            )
+        }
+    }
+    stitch(mut s, first, segments + 1u32, strip.len().to_u32())
+}
+
+priv fn tip(p: math.Vec3, lean: f32, turn: f32) -> math.Vec3 {
+    let l = std.f32.sin_cos(lean)
+    let t = std.f32.sin_cos(turn)
+    let y = p.y * l.1 - p.z * l.0
+    let z = p.y * l.0 + p.z * l.1
+    math.Vec3.new(p.x * t.1 + z * t.0, y, -p.x * t.0 + z * t.1)
+}
+
+priv fn leaf(mut s: Shape, at: math.Vec3, long: f32, wide: f32, thick: f32, turn: f32, lean: f32, segments: u32, zone: u32) {
+    let first = s.pos.len().to_u32()
+    let rows = segments / 2u32
+    for j in 0..(rows + 1u32) {
+        for i in 0..(segments + 1u32) {
+            let a = std.f32.sin_cos(std.f32.TAU * i.to_f32() / segments.to_f32())
+            let b = std.f32.sin_cos(std.f32.PI * j.to_f32() / rows.to_f32() - std.f32.PI * 0.5f32)
+            let unit = math.Vec3.new(b.1 * a.0, b.0, b.1 * a.1)
+            let p = tip(math.Vec3.new(unit.x * wide * 0.5f32, (unit.y + 1.0f32) * long * 0.5f32, unit.z * thick * 0.5f32), lean, turn)
+            let n = tip(math.Vec3.new(unit.x / wide, unit.y / long, unit.z / thick), lean, turn).normalize_or_zero()
+            vertex(mut s, at.add(p), n, i.to_f32() * wide / segments.to_f32(), j.to_f32() * long / rows.to_f32(), zone)
+        }
+    }
+    stitch(mut s, first, segments + 1u32, rows + 1u32)
+}
+
+/// Stretches everything to exactly w x h x d metres, standing on the floor.
+priv fn fit(mut s: Shape, w: f32, h: f32, d: f32) {
+    let lo = math.Vec3.splat(1e9f32)
+    let hi = math.Vec3.splat(-1e9f32)
+    for i in 0..s.pos.len() {
+        lo = lo.min(s.pos[i])
+        hi = hi.max(s.pos[i])
+    }
+    let k = math.Vec3.new(w, h, d).div(hi.sub(lo))
+    let origin = math.Vec3.new((lo.x + hi.x) * 0.5f32, lo.y, (lo.z + hi.z) * 0.5f32)
+    for i in 0..s.pos.len() {
+        s.pos[i] = s.pos[i].sub(origin).mul(k)
+        s.nrm[i] = s.nrm[i].div(k).normalize_or_zero()
+    }
+}
+
+priv fn v2(x: f32, y: f32) -> math.Vec2 { math.Vec2.new(x, y) }
+
+pub fn seat(w: f32, h: f32, d: f32, cushions: u32) -> Shape {
+    let s = Shape.new()
+    let arm: f32 = 0.17f32
+    box(mut s, 0.0f32, 0.08f32, 0.0f32, w - 0.02f32, 0.24f32, d - 0.02f32, 0.04f32, 3u32, MAIN)
+    box(mut s, 0.0f32, 0.08f32, -d * 0.5f32 + 0.11f32, w, h - 0.08f32, 0.22f32, 0.07f32, 4u32, MAIN)
+    for k in 0..2u32 {
+        let x = k.to_f32() * 2.0f32 - 1.0f32
+        box(mut s, x * (w * 0.5f32 - arm * 0.5f32), 0.08f32, 0.0f32, arm, 0.52f32, d, 0.06f32, 4u32, MAIN)
+        for m in 0..2u32 {
+            let z = m.to_f32() * 2.0f32 - 1.0f32
+            box(mut s, x * (w * 0.5f32 - 0.1f32), 0.0f32, z * (d * 0.5f32 - 0.1f32), 0.05f32, 0.1f32, 0.05f32, 0.01f32, 2u32, MAIN)
+        }
+    }
+    let each = (w - 2.0f32 * arm) / cushions.to_f32()
+    for i in 0..cushions {
+        let x = -w * 0.5f32 + arm + each * (i.to_f32() + 0.5f32)
+        box(mut s, x, 0.3f32, 0.1f32, each - 0.01f32, 0.16f32, d - 0.24f32, 0.055f32, 5u32, ACCENT)
+        box(mut s, x, 0.44f32, -d * 0.5f32 + 0.28f32, each - 0.02f32, 0.36f32, 0.16f32, 0.065f32, 5u32, ACCENT)
+    }
+    fit(mut s, w, h, d)
+    s
+}
+
+pub fn table(w: f32, h: f32, d: f32, top: f32, leg: f32) -> Shape {
+    let s = Shape.new()
+    s.step = 0.08f32
+    box(mut s, 0.0f32, h - top, 0.0f32, w, top, d, 0.012f32, 3u32, MAIN)
+    for k in 0..2u32 {
+        let x = k.to_f32() * 2.0f32 - 1.0f32
+        for m in 0..2u32 {
+            let z = m.to_f32() * 2.0f32 - 1.0f32
+            box(mut s, x * (w * 0.5f32 - leg), 0.0f32, z * (d * 0.5f32 - leg), leg, h - top + 0.005f32, leg, 0.012f32, 3u32, ACCENT)
+        }
+        box(mut s, 0.0f32, h - top - 0.08f32, x * (d * 0.5f32 - leg), w - 2.0f32 * leg, 0.085f32, 0.02f32, 0.004f32, 1u32, ACCENT)
+        box(mut s, x * (w * 0.5f32 - leg), h - top - 0.08f32, 0.0f32, 0.02f32, 0.085f32, d - 2.0f32 * leg, 0.004f32, 1u32, ACCENT)
+    }
+    fit(mut s, w, h, d)
+    s
+}
+
+const BOARD: f32 = 0.025f32
+const SHELVES: u32 = 5u32
+
+pub fn shelf_top(h: f32, shelf: u32) -> f32 { BOARD + shelf.to_f32() * (h - BOARD) / SHELVES.to_f32() }
+
+pub fn bookshelf(w: f32, h: f32, d: f32) -> Shape {
+    let s = Shape.new()
+    s.step = 0.1f32
+    for k in 0..2u32 {
+        let x = k.to_f32() * 2.0f32 - 1.0f32
+        box(mut s, x * (w * 0.5f32 - 0.0125f32), 0.0f32, 0.0f32, 0.025f32, h, d, 0.004f32, 1u32, MAIN)
+    }
+    box(mut s, 0.0f32, 0.0f32, -d * 0.5f32 + 0.005f32, w - 0.04f32, h, 0.01f32, 0.003f32, 1u32, ACCENT)
+    for shelf in 0..(SHELVES + 1u32) {
+        box(mut s, 0.0f32, shelf_top(h, shelf) - BOARD, 0.0f32, w - 0.04f32, BOARD, d, 0.004f32, 1u32, MAIN)
+    }
+    fit(mut s, w, h, d)
+    s
+}
+
+pub fn rug(w: f32, h: f32, d: f32) -> Shape {
+    let s = Shape.new()
+    s.step = 10.0f32
+    box(mut s, 0.0f32, 0.0f32, 0.0f32, w, h, d, h * 0.5f32, 4u32, MAIN)
+    fit(mut s, w, h, d)
+    s
+}
+
+pub fn plant(w: f32, h: f32) -> Shape {
+    let s = Shape.new()
+    let r = w * 0.3f32
+    let pot = h * 0.3f32
+    lathe(mut s, 0.0f32, 32u32, MAIN, [v2(0.0f32, 0.0f32), v2(r * 0.7f32, 0.0f32)])
+    let side: Vec<math.Vec2> = []
+    for i in 0..9u32 {
+        let t = i.to_f32() / 8.0f32
+        side.push(v2(r * (0.7f32 + 0.3f32 * t), pot * t))
+    }
+    lathe(mut s, 0.0f32, 32u32, MAIN, side)
+    lathe(mut s, 0.0f32, 32u32, MAIN, [v2(r, pot), v2(r * 0.9f32, pot)])
+    lathe(mut s, 0.0f32, 32u32, MAIN, [v2(r * 0.9f32, pot), v2(r * 0.88f32, pot * 0.9f32)])
+    lathe(mut s, 0.0f32, 32u32, MAIN, [v2(r * 0.88f32, pot * 0.9f32), v2(0.0f32, pot * 0.9f32)])
+    for i in 0..26u32 {
+        let turn = i.to_f32() * 2.39996f32
+        let ring = i.to_f32() / 26.0f32
+        let sc = std.f32.sin_cos(turn)
+        leaf(
+            mut s, math.Vec3.new(sc.0 * r * 0.35f32, pot * 0.85f32, sc.1 * r * 0.35f32),
+            h * (0.72f32 - 0.22f32 * ring), w * 0.17f32, 0.012f32, turn, 0.08f32 + 0.62f32 * ring, 14u32, ACCENT,
+        )
+    }
+    fit(mut s, w, h, w)
+    s
+}
+
+pub fn vase(w: f32, h: f32) -> Shape {
+    let s = Shape.new()
+    let r = w * 0.5f32
+    let outer: Vec<math.Vec2> = []
+    for i in 0..27u32 {
+        let t = i.to_f32() / 26.0f32
+        outer.push(v2(vase_radius(r, t), h * t))
+    }
+    lathe(mut s, 0.0f32, 40u32, MAIN, [v2(0.0f32, 0.0f32), v2(vase_radius(r, 0.0f32), 0.0f32)])
+    lathe(mut s, 0.0f32, 40u32, MAIN, outer)
+    lathe(mut s, 0.0f32, 40u32, MAIN, [v2(vase_radius(r, 1.0f32), h), v2(vase_radius(r, 1.0f32) - 0.006f32, h)])
+    let inside: Vec<math.Vec2> = []
+    for i in 0..9u32 {
+        let t = i.to_f32() / 8.0f32
+        inside.push(v2(vase_radius(r, 1.0f32 - t) - 0.006f32, h * (1.0f32 - 0.9f32 * t)))
+    }
+    lathe(mut s, 0.0f32, 40u32, MAIN, inside)
+    fit(mut s, w, h, w)
+    s
+}
+
+priv fn vase_radius(r: f32, t: f32) -> f32 {
+    r * (0.52f32 + 0.48f32 * std.f32.max(std.f32.sin(std.f32.PI * (0.12f32 + 0.95f32 * t)), 0.0f32))
+}

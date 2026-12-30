@@ -1,0 +1,282 @@
+namespace daylight
+
+// Works out how daylight spreads through a room. Every place on a surface looks around in many directions. What it
+// sees there is the sky, the ground outside, or another place, which passes on the light it got itself. Doing that
+// again and again adds one bounce after another.
+//
+// The answer comes in parts: one for the sky, one for the ground outside and one for each position of the sun. Light
+// adds up, so any time of day is a sum of the parts, each times its own colour. All values are what a perfectly white
+// surface there would send out, so a renderer only has to multiply them by the colour of the surface. The sun that
+// falls directly on a surface is left out, because a renderer adds it with sharp shadows of its own.
+
+/// In `Model.on_map` for a vertex that keeps its own light. Places on the map can be a little below zero, where a surface
+/// goes on past the edge of the map.
+pub const OWN_LIGHT: f32 = -100000.0f32
+
+/// A place where the light is worked out.
+@derive(Copy)
+pub struct Spot {
+    /// Already lifted off its surface a little.
+    pub at: math.Vec3
+    pub facing: math.Vec3
+}
+
+pub struct Model {
+    pub pos: Vec<math.Vec3> = []
+    pub idx: Vec<u32> = []
+    /// For each vertex its place on the light map in texels, or OWN_LIGHT.
+    pub on_map: Vec<math.Vec2> = []
+    /// For each triangle its colour in `inks`.
+    pub ink: Vec<u8> = []
+    pub inks: Vec<math.Vec3> = []
+    pub map_w: u32 = 0u32
+    pub map_h: u32 = 0u32
+    /// First every texel of the light map, row by row, then every vertex.
+    pub spots: Vec<Spot> = []
+}
+
+@derive(Copy)
+pub struct Effort {
+    /// Directions for each spot while the bounces build up.
+    pub draft: u32
+    /// Directions for each spot in the last look around.
+    pub final: u32
+    pub bounces: u32
+}
+
+pub struct Answer {
+    /// For each spot one value for the sky, one for the ground, and one for each sun.
+    pub light: Vec<math.Vec3>
+    pub parts: u64
+    /// Spots inside something. They have the light of a neighbour.
+    pub hidden: u64
+    /// By how much the last bounce still changed the average.
+    pub change: f32
+}
+
+pub const SKY: u64 = 0u64
+pub const GROUND: u64 = 1u64
+pub const FIRST_SUN: u64 = 2u64
+
+// What a look in one direction found: a spot and an ink, or one of these.
+const SEES_SKY: u32 = 0xFFFFFFFFu32
+const SEES_GROUND: u32 = 0xFFFFFFFEu32
+const SEES_INSIDE: u32 = 0xFFFFFFFDu32
+const SPOT_BITS: u32 = 23u32
+
+@overflow(wrap)
+priv fn mix(x: u32) -> u32 {
+    let h = x * 0x9E3779B1u32
+    h = (h ^ (h >> 15u32)) * 0x85EBCA77u32
+    h = (h ^ (h >> 13u32)) * 0xC2B2AE3Du32
+    h ^ (h >> 16u32)
+}
+
+priv fn unit(x: u32) -> f32 { (x >> 8u32).to_f32() / 16777216.0f32 }
+
+@overflow(wrap)
+priv fn mirrored(x: u32) -> u32 {
+    let b = (x << 16u32) | (x >> 16u32)
+    b = ((b & 0x55555555u32) << 1u32) | ((b & 0xAAAAAAAAu32) >> 1u32)
+    b = ((b & 0x33333333u32) << 2u32) | ((b & 0xCCCCCCCCu32) >> 2u32)
+    b = ((b & 0x0F0F0F0Fu32) << 4u32) | ((b & 0xF0F0F0F0u32) >> 4u32)
+    ((b & 0x00FF00FFu32) << 8u32) | ((b & 0xFF00FF00u32) >> 8u32)
+}
+
+/// Direction `i` of `n` around `facing`, more of them straight ahead, as light counts more there. The directions are
+/// evenly spread and every spot turns them differently.
+priv fn look(facing: math.Vec3, i: u32, n: u32, seed: u32) -> math.Vec3 {
+    let a = std.f32.fract((i.to_f32() + 0.5f32) / n.to_f32() + unit(mix(seed)))
+    let b = std.f32.fract(unit(mirrored(i)) + unit(mix(seed ^ 0x5BD1E995u32)))
+    let r = std.f32.sqrt(a)
+    let sc = std.f32.sin_cos(std.f32.TAU * b)
+    let side = if std.f32.abs(facing.y) < 0.9f32 { math.Vec3.Y.cross(facing).normalize_or_zero() } else { math.Vec3.X.cross(facing).normalize_or_zero() }
+    let up = facing.cross(side)
+    side.scale(r * sc.1).add(up.scale(r * sc.0)).add(facing.scale(std.f32.sqrt(std.f32.max(1.0f32 - a, 0.0f32))))
+}
+
+pub fn Model.tree(m: view Model) -> Tree {
+    let tris: Vec<Tri> = []
+    for t in 0..(m.idx.len() / 3u64) {
+        let a = m.pos[m.idx[t * 3u64].to_u64()]
+        tris.push(Tri { a: a, ab: m.pos[m.idx[t * 3u64 + 1u64].to_u64()].sub(a), ac: m.pos[m.idx[t * 3u64 + 2u64].to_u64()].sub(a), id: t.to_u32() })
+    }
+    Tree.new(tris)
+}
+
+/// What a spot sees in one direction.
+priv fn see(m: view Model, tree: view Tree, o: math.Vec3, d: math.Vec3, seed: u32) -> u32 {
+    let hit = tree.find(o, d, false)
+    if hit.id == NOTHING { return if d.y >= 0.0f32 { SEES_SKY } else { SEES_GROUND } }
+    if hit.behind { return SEES_INSIDE }
+    let t = hit.id.to_u64()
+    let ia = m.idx[t * 3u64].to_u64()
+    let ib = m.idx[t * 3u64 + 1u64].to_u64()
+    let ic = m.idx[t * 3u64 + 2u64].to_u64()
+    let ink = m.ink[t].to_u32() << SPOT_BITS
+    let r = mix(seed)
+    if m.on_map[ia].x > OWN_LIGHT {
+        // One of the four texels around, the nearer ones more often.
+        let w = 1.0f32 - hit.u - hit.v
+        let p = m.on_map[ia].scale(w).add(m.on_map[ib].scale(hit.u)).add(m.on_map[ic].scale(hit.v))
+        let x = std.f32.clamp(std.f32.floor(p.x - 0.5f32 + unit(r)), 0.0f32, (m.map_w - 1u32).to_f32()).to_u32()
+        let y = std.f32.clamp(std.f32.floor(p.y - 0.5f32 + unit(mix(r))), 0.0f32, (m.map_h - 1u32).to_f32()).to_u32()
+        return (y * m.map_w + x) | ink
+    }
+    // One of the three corners, the nearer ones more often.
+    let k = unit(r)
+    let corner = if k < hit.u { ib } else if k < hit.u + hit.v { ic } else { ia }
+    (m.map_w * m.map_h + corner.to_u32()) | ink
+}
+
+/// How much light one direction brings, for every part at once.
+priv fn take(m: view Model, seen: u32, sunlit: [f32], light: [math.Vec3], parts: u64, mut sum: [math.Vec3]) {
+    if seen == SEES_SKY { sum[SKY] = sum[SKY].add(math.Vec3.splat(1.0f32)); return }
+    if seen == SEES_GROUND { sum[GROUND] = sum[GROUND].add(math.Vec3.splat(1.0f32)); return }
+    if seen == SEES_INSIDE { return }
+    let spot = (seen & ((1u32 << SPOT_BITS) - 1u32)).to_u64()
+    let ink = m.inks[(seen >> SPOT_BITS).to_u64()]
+    let at = spot * parts
+    let suns = parts - FIRST_SUN
+    sum[SKY] = sum[SKY].add(light[at].mul(ink))
+    sum[GROUND] = sum[GROUND].add(light[at + 1u64].mul(ink))
+    for k in 0..suns {
+        let direct = sunlit[spot * suns + k] / std.f32.PI
+        sum[FIRST_SUN + k] = sum[FIRST_SUN + k].add(light[at + FIRST_SUN + k].add(math.Vec3.splat(direct)).mul(ink))
+    }
+}
+
+/// For every spot that is inside something, the nearest one that is not.
+priv fn stand_ins(m: view Model, is_hidden: [bool]) -> Vec<u32> {
+    let n = m.spots.len()
+    let map = (m.map_w * m.map_h).to_u64()
+    let out: Vec<u32> = Vec.with_capacity(n)
+    for i in 0..n { out.push(if is_hidden[i] { NOTHING } else { i.to_u32() }) }
+    let w = m.map_w.to_u64()
+    for _round in 0..64u32 {
+        let found: Vec<(u64, u32)> = []
+        for i in 0..map {
+            if out[i] != NOTHING { continue }
+            let facing = m.spots[i].facing
+            let x = i % w
+            let near: [u64; 4] = [if x > 0u64 { i - 1u64 } else { i }, if x + 1u64 < w { i + 1u64 } else { i }, if i >= w { i - w } else { i }, if i + w < map { i + w } else { i }]
+            for k in 0..4u64 {
+                // Not across the border to another wall.
+                if out[near[k]] != NOTHING && m.spots[near[k]].facing.dot(facing) > 0.9f32 { found.push((i, out[near[k]])); break }
+            }
+        }
+        for t in 0..(m.idx.len() / 3u64) {
+            for k in 0..3u64 {
+                let i = map + m.idx[t * 3u64 + k].to_u64()
+                if out[i] != NOTHING { continue }
+                let a = out[map + m.idx[t * 3u64 + (k + 1u64) % 3u64].to_u64()]
+                let b = out[map + m.idx[t * 3u64 + (k + 2u64) % 3u64].to_u64()]
+                if a != NOTHING { found.push((i, a)) } else if b != NOTHING { found.push((i, b)) }
+            }
+        }
+        if found.len() == 0u64 { break }
+        for i in 0..found.len() { out[found[i].0] = found[i].1 }
+    }
+    for i in 0..n { if out[i] == NOTHING { out[i] = i.to_u32() } }
+    out
+}
+
+pub fn Model.solve(m: view Model, to_suns: [math.Vec3], effort: Effort) -> Answer needs { std.tasks.Tasks } {
+    let tree = m.tree()
+    let n = m.spots.len()
+    let suns = to_suns.len()
+    let parts = FIRST_SUN + suns
+    let map = (m.map_w * m.map_h).to_u64()
+
+    // Where the sun falls directly. A texel is a few centimetres wide, so it asks in 16 places.
+    let sunlit: Vec<f32> = Vec.filled(n * std.num.max(suns, 1u64), 0.0f32)
+    if suns > 0u64 {
+        std.tasks.par_for_chunks_mut(mut sunlit, suns * 256u64) { ci, mut chunk =>
+            for i in 0..(chunk.len() / suns) {
+                let s = m.spots[ci * 256u64 + i]
+                for k in 0..suns {
+                    let slant = s.facing.dot(to_suns[k])
+                    if slant <= 0.0f32 { continue }
+                    if ci * 256u64 + i >= map {
+                        if tree.find(s.at, to_suns[k], true).id == NOTHING { chunk[i * suns + k] = slant }
+                        continue
+                    }
+                    let open: f32 = 0.0f32
+                    for j in 0..16u32 {
+                        let side = if std.f32.abs(s.facing.y) < 0.9f32 { math.Vec3.Y.cross(s.facing) } else { math.Vec3.X.cross(s.facing) }
+                        let up = s.facing.cross(side)
+                        let p = s.at.add(side.scale(((j % 4u32).to_f32() - 1.5f32) * 0.009f32)).add(up.scale(((j / 4u32).to_f32() - 1.5f32) * 0.009f32))
+                        if tree.find(p, to_suns[k], true).id == NOTHING { open = open + 1.0f32 }
+                    }
+                    chunk[i * suns + k] = slant * open / 16.0f32
+                }
+            }
+        }
+    }
+
+    // What every spot sees does not change, so the draft looks once and adds up many times.
+    let draft = effort.draft.to_u64()
+    let seen: Vec<u32> = Vec.filled(n * draft, 0u32)
+    std.tasks.par_for_chunks_mut(mut seen, draft * 64u64) { ci, mut chunk =>
+        for i in 0..(chunk.len() / draft) {
+            let at = ci * 64u64 + i
+            let s = m.spots[at]
+            let seed = mix(at.to_u32())
+            for j in 0..draft {
+                chunk[i * draft + j] = see(m, tree, s.at, look(s.facing, j.to_u32(), effort.draft, seed), seed ^ (j.to_u32() * 7919u32))
+            }
+        }
+    }
+    let is_hidden: Vec<bool> = Vec.with_capacity(n)
+    let hidden: u64 = 0u64
+    for i in 0..n {
+        let inside: u64 = 0u64
+        for j in 0..draft { if seen[i * draft + j] == SEES_INSIDE { inside = inside + 1u64 } }
+        is_hidden.push(inside * 4u64 > draft)
+        if inside * 4u64 > draft { hidden = hidden + 1u64 }
+    }
+    let stand_in = stand_ins(m, is_hidden)
+
+    let light: Vec<math.Vec3> = Vec.filled(n * parts, math.Vec3.ZERO)
+    let before: f32 = 0.0f32
+    let change: f32 = 1.0f32
+    for _bounce in 0..effort.bounces {
+        let next: Vec<math.Vec3> = Vec.filled(n * parts, math.Vec3.ZERO)
+        std.tasks.par_for_chunks_mut(mut next, parts * 64u64) { ci, mut chunk =>
+            for i in 0..(chunk.len() / parts) {
+                let at = stand_in[ci * 64u64 + i].to_u64()
+                for j in 0..draft { take(m, seen[at * draft + j], sunlit, light, parts, mut chunk[(i * parts)..((i + 1u64) * parts)]) }
+                for k in 0..parts { chunk[i * parts + k] = chunk[i * parts + k].scale(1.0f32 / draft.to_f32()) }
+            }
+        }
+        light = next
+        let total: f32 = 0.0f32
+        for i in 0..light.len() { total = total + light[i].y / light.len().to_f32() }
+        change = (total - before) / std.f32.max(total, 1e-9f32)
+        before = total
+    }
+
+    // The last look around, with many more directions and all bounces already there.
+    if effort.final > 0u32 {
+        let last: Vec<math.Vec3> = Vec.filled(n * parts, math.Vec3.ZERO)
+        std.tasks.par_for_chunks_mut(mut last, parts * 16u64) { ci, mut chunk =>
+            for i in 0..(chunk.len() / parts) {
+                let at = stand_in[ci * 16u64 + i]
+                if at.to_u64() != ci * 16u64 + i { continue }
+                let s = m.spots[at.to_u64()]
+                let seed = mix(at ^ 0x2545F491u32)
+                for j in 0..effort.final {
+                    let what = see(m, tree, s.at, look(s.facing, j, effort.final, seed), seed ^ mix(j))
+                    take(m, what, sunlit, light, parts, mut chunk[(i * parts)..((i + 1u64) * parts)])
+                }
+                for k in 0..parts { chunk[i * parts + k] = chunk[i * parts + k].scale(1.0f32 / effort.final.to_f32()) }
+            }
+        }
+        for i in 0..n {
+            let from = stand_in[i].to_u64()
+            if from != i { for k in 0..parts { last[i * parts + k] = last[from * parts + k] } }
+        }
+        light = last
+    }
+    Answer { light: light, parts: parts, hidden: hidden, change: change }
+}

@@ -1,0 +1,291 @@
+namespace room
+
+// Turns a plan into triangles.
+
+@derive(Copy, Eq)
+pub enum Paint {
+    /// Flat colours next to each other: walls, frames, doors and books.
+    Stripes
+    Floor
+    /// A piece of furniture, with its main colour on the left half and its accent on the right.
+    Thing
+}
+
+/// Everything that shares one picture, already in its place in the room.
+pub struct Part {
+    pub pos: Vec<math.Vec3> = []
+    pub nrm: Vec<math.Vec3> = []
+    pub uv: Vec<math.Vec2> = []
+    /// The place on the light map, from 0 to 1 inside the room, or `daylight.OWN_LIGHT`.
+    pub on_map: Vec<math.Vec2> = []
+    pub rough: Vec<f32> = []
+    pub idx: Vec<u32> = []
+    pub paint: Paint
+    /// Which thing of the plan it is, if it is one.
+    pub thing: u64 = 0u64
+    pub casts: bool = true
+    /// What is seen through the windows. It is not part of the room.
+    pub is_outside: bool = false
+}
+
+const BOOKS: [u32; 6] = [0x9A4A3Cu32, 0x3F5F73u32, 0xC9A45Cu32, 0x5B6E4Fu32, 0xD8CFBFu32, 0x74473Fu32]
+const PAGES: u32 = 0xEFE8D6u32
+const STRIPES: u32 = 10u32
+const WALLS: u32 = 0u32
+const FRAMES: u32 = 1u32
+const DOORS: u32 = 2u32
+const FIRST_BOOK: u32 = 3u32
+const PAGE: u32 = 9u32
+
+/// The picture of a part. `size` is how many pixels a side it has.
+pub fn Plan.picture(p: view Plan, part: view Part, size: u32) -> image.Image {
+    match part.paint {
+        .Stripes => paint_stripes([p.walls, p.frames, p.doors, BOOKS[0], BOOKS[1], BOOKS[2], BOOKS[3], BOOKS[4], BOOKS[5], PAGES], 8u32),
+        .Floor => paint_floor(size, p.floor),
+        .Thing => {
+            let t = p.things[part.thing]
+            let (main, accent): (Pattern, Pattern) = match t.kind {
+                .Sofa | .Armchair | .Rug => (.Fabric, .Fabric),
+                .Table | .Bookshelf => (.Wood, .Wood),
+                .Plant => (.Plain, .Leaf),
+                .Vase => (.Plain, .Plain),
+            }
+            paint_furniture(if t.kind == .Vase { size / 2u32 } else { size }, part.thing.to_u32(), t.main, main, t.accent, accent)
+        }
+    }
+}
+
+/// Into how many colours the picture divides, from left to right.
+pub fn Paint.zones(paint: Paint) -> u32 {
+    match paint {
+        .Stripes => STRIPES,
+        .Floor => 1u32,
+        .Thing => 2u32,
+    }
+}
+
+priv fn Part.new(paint: Paint) -> Part { Part { pos: [], nrm: [], uv: [], on_map: [], rough: [], idx: [], paint: paint } }
+
+/// `on_map` is for the floor, the ceiling and the walls. Everything else has its own light, however close it stands.
+priv fn put_down(plan: view Plan, mut part: Part, s: view Shape, at: math.Vec3, turn: f32, roughness: f32, uv_scale: f32, on_map: bool) {
+    // A rug is so low that it takes the light of the floor.
+    let is_flat = part.paint == .Thing && plan.things[part.thing].kind == .Rug && at.y == 0.0f32
+    let first = part.pos.len().to_u32()
+    let sc = std.f32.sin_cos(turn * std.f32.PI / 180.0f32)
+    for i in 0..s.pos.len() {
+        let a = s.pos[i]
+        let m = s.nrm[i]
+        let p = math.Vec3.new(a.x * sc.1 + a.z * sc.0, a.y, -a.x * sc.0 + a.z * sc.1).add(at)
+        let n = math.Vec3.new(m.x * sc.1 + m.z * sc.0, m.y, -m.x * sc.0 + m.z * sc.1)
+        part.pos.push(p)
+        part.nrm.push(n)
+        part.uv.push(if uv_scale > 0.0f32 { math.Vec2.new(p.x * uv_scale, p.z * uv_scale) } else { s.uv[i] })
+        let place: Option<math.Vec2> = if is_flat { plan.light_uv(math.Vec3.new(p.x, 0.0f32, p.z), math.Vec3.Y) } else if on_map { plan.light_uv(p, n) } else { .None }
+        part.on_map.push(place ?? math.Vec2.new(daylight.OWN_LIGHT, 0.0f32))
+        part.rough.push(roughness)
+    }
+    for i in 0..s.idx.len() { part.idx.push(first + s.idx[i]) }
+}
+
+priv fn block(mut s: Shape, x0: f32, x1: f32, y0: f32, y1: f32, z0: f32, z1: f32) {
+    if x1 - x0 < 0.0005f32 || y1 - y0 < 0.0005f32 || z1 - z0 < 0.0005f32 { return }
+    box(mut s, (x0 + x1) * 0.5f32, y0, (z0 + z1) * 0.5f32, x1 - x0, y1 - y0, z1 - z0, 0.0f32, 1u32, MAIN)
+}
+
+/// Points every vertex at one stripe of the painted picture.
+priv fn stripe(mut s: Shape, which: u32) {
+    for i in 0..s.uv.len() { s.uv[i] = math.Vec2.new((which.to_f32() + 0.5f32) / STRIPES.to_f32(), 0.5f32) }
+}
+
+/// A block in a wall, from `a` to `b` along it, from `y0` to `y1` and as deep as `inner` to `outer`, counted outwards
+/// from the inside of the wall.
+priv fn in_wall(p: view Plan, mut s: Shape, wall: Wall, a: f32, b: f32, y0: f32, y1: f32, inner: f32, outer: f32) {
+    let c = p.on_wall(wall, a, y0, inner)
+    let d = p.on_wall(wall, b, y1, outer)
+    block(mut s, std.f32.min(c.x, d.x), std.f32.max(c.x, d.x), y0, y1, std.f32.min(c.z, d.z), std.f32.max(c.z, d.z))
+}
+
+const SIDES: [Wall; 4] = [.North, .South, .West, .East]
+
+/// How thick the floor is. The walls go down as far, so that no light gets in between.
+const SLAB: f32 = 0.12f32
+
+/// The walls and the ceiling.
+priv fn shell(p: view Plan) -> Shape {
+    let s = Shape.new()
+    s.step = 100.0f32
+    for w in 0..4u64 {
+        let wall = SIDES[w]
+        let end = p.length(wall) + THICK
+        // From one end to the other, with a stop at every opening.
+        let at = -THICK
+        loop {
+            let next = end
+            let found: Option<Opening> = .None
+            for i in 0..p.openings.len() {
+                let o = p.openings[i]
+                if o.wall == wall && o.from >= at && o.from < next {
+                    next = o.from
+                    found = .Some(o)
+                }
+            }
+            in_wall(p, mut s, wall, at, next, -SLAB, p.high, 0.0f32, THICK)
+            let .Some(o) = found else { break }
+            if o.sill > 0.0f32 { in_wall(p, mut s, wall, o.from, o.from + o.wide, -SLAB, o.sill, 0.0f32, THICK) }
+            in_wall(p, mut s, wall, o.from, o.from + o.wide, o.sill + o.high, p.high, 0.0f32, THICK)
+            at = o.from + o.wide
+        }
+    }
+    block(mut s, -THICK, p.wide + THICK, p.high, p.high + 0.1f32, -THICK, p.deep + THICK)
+    s
+}
+
+/// Frames stick out of the wall a little on both sides.
+const PROUD: f32 = 0.01f32
+
+/// Where in the wall the door itself is.
+const LEAF_FROM: f32 = 0.10f32
+const LEAF_TO: f32 = 0.14f32
+
+priv fn frame_of(p: view Plan, o: Opening) -> Shape {
+    let s = Shape.new()
+    s.step = 0.3f32
+    let a = o.from
+    let b = o.from + o.wide
+    let top = o.sill + o.high
+    // Around a door the frame has an inner and an outer half that meet inside the door. In one piece it would carry the
+    // light of its outer corners into the room.
+    let middle = (LEAF_FROM + LEAF_TO) * 0.5f32
+    let halves: [(f32, f32); 2] = if o.kind == .Door { [(-PROUD, middle), (middle, THICK + PROUD)] } else { [(-PROUD, THICK + PROUD), (0.0f32, 0.0f32)] }
+    for k in 0..2u64 {
+        let (inner, outer) = halves[k]
+        in_wall(p, mut s, o.wall, a, a + FRAME, o.sill, top, inner, outer)
+        in_wall(p, mut s, o.wall, b - FRAME, b, o.sill, top, inner, outer)
+        in_wall(p, mut s, o.wall, a + FRAME, b - FRAME, top - FRAME, top, inner, outer)
+        // The threshold. The floor ends at the walls.
+        if o.sill == 0.0f32 { in_wall(p, mut s, o.wall, a, b, -SLAB, 0.0f32, std.f32.max(inner, 0.0f32), std.f32.min(outer, THICK)) }
+    }
+    if o.kind == .Window {
+        in_wall(p, mut s, o.wall, a + FRAME, b - FRAME, o.sill, o.sill + FRAME, -PROUD, THICK + PROUD)
+        // Wide windows have more than one pane.
+        let panes = std.f32.max(std.f32.floor(o.wide / 0.9f32), 1.0f32)
+        for k in 1..panes.to_u32() {
+            let at = a + o.wide * k.to_f32() / panes
+            in_wall(p, mut s, o.wall, at - 0.025f32, at + 0.025f32, o.sill + FRAME, top - FRAME, 0.10f32, 0.15f32)
+        }
+    }
+    s
+}
+
+/// A piece of furniture, standing at 0.
+priv fn Thing.shape(t: Thing) -> Shape {
+    match t.kind {
+        .Sofa => seat(t.wide, t.high, t.deep, std.f32.max(std.f32.floor(t.wide / 0.7f32), 1.0f32).to_u32()),
+        .Armchair => seat(t.wide, t.high, t.deep, 1u32),
+        .Table => table(t.wide, t.high, t.deep, 0.04f32, 0.05f32),
+        .Rug => rug(t.wide, t.high, t.deep),
+        .Bookshelf => bookshelf(t.wide, t.high, t.deep),
+        .Plant => plant(t.wide, t.high),
+        .Vase => vase(t.wide, t.high),
+    }
+}
+
+priv fn Kind.roughness(kind: Kind) -> f32 {
+    match kind {
+        .Sofa | .Armchair => 0.95f32,
+        .Table => 0.45f32,
+        .Rug => 1.0f32,
+        .Bookshelf => 0.65f32,
+        .Plant => 0.75f32,
+        .Vase => 0.25f32,
+    }
+}
+
+const BOOK_WIDE: f32 = 0.034f32
+
+/// Books on every shelf but the lowest, with gaps here and there.
+priv fn put_books(p: view Plan, mut part: Part, t: Thing) {
+    let sc = std.f32.sin_cos(t.turn * std.f32.PI / 180.0f32)
+    let room = t.wide - 0.08f32
+    let slots = std.f32.max(room / BOOK_WIDE, 0.0f32).to_u32()
+    let deep = std.f32.min(t.deep - 0.06f32, 0.17f32)
+    let high = std.f32.min((t.high - BOARD) / SHELVES.to_f32() - BOARD - 0.04f32, 0.24f32)
+    if deep < 0.05f32 || high < 0.05f32 { return }
+    for shelf in 1..SHELVES {
+        for slot in 0..slots {
+            if (slot * 7u32 + shelf * 5u32) % 11u32 < 3u32 + shelf % 2u32 { continue }
+            let x = -room * 0.5f32 + (slot.to_f32() + 0.5f32) * BOOK_WIDE
+            let z: f32 = 0.02f32
+            let at = math.Vec3.new(t.x + x * sc.1 + z * sc.0, t.y + shelf_top(t.high, shelf), t.z - x * sc.0 + z * sc.1)
+            let cover = Shape.new()
+            box(mut cover, 0.0f32, 0.0f32, 0.0f32, 0.035f32, high, deep, 0.004f32, 1u32, MAIN)
+            stripe(mut cover, FIRST_BOOK + (slot * 5u32 + shelf * 3u32) % 6u32)
+            put_down(p, mut part, cover, at, t.turn, 0.85f32, 0.0f32, false)
+            let pages = Shape.new()
+            // They stick out at the back and on top, and the spine faces the room.
+            box(mut pages, 0.0f32, 0.004f32, -0.003f32, 0.029f32, high - 0.002f32, deep - 0.004f32, 0.002f32, 1u32, MAIN)
+            stripe(mut pages, PAGE)
+            put_down(p, mut part, pages, at, t.turn, 0.85f32, 0.0f32, false)
+        }
+    }
+}
+
+/// The place of the outside in `Plan.scene`.
+const OUTSIDE: u64 = 2u64
+
+/// How far away the painted outside is.
+const AWAY: f32 = 6.0f32
+
+/// The whole room: the floor, everything in flat colours, the outside, and then each thing of the plan. The order never
+/// changes, because the light file counts on it.
+pub fn Plan.scene(p: view Plan) -> Vec<Part> {
+    let still = math.Vec3.ZERO
+    let ground = Part.new(.Floor)
+    ground.casts = false
+    let slab = Shape.new()
+    slab.step = 100.0f32
+    block(mut slab, 0.0f32, p.wide, -SLAB, 0.0f32, 0.0f32, p.deep)
+    put_down(p, mut ground, slab, still, 0.0f32, 0.42f32, 0.5f32, true)
+
+    let flat = Part.new(.Stripes)
+    let walls = shell(p)
+    stripe(mut walls, WALLS)
+    put_down(p, mut flat, walls, still, 0.0f32, 0.9f32, 0.0f32, true)
+    for i in 0..p.openings.len() {
+        let o = p.openings[i]
+        let frame = frame_of(p, o)
+        stripe(mut frame, if o.kind == .Door { DOORS } else { FRAMES })
+        put_down(p, mut flat, frame, still, 0.0f32, 0.5f32, 0.0f32, false)
+        if o.kind == .Door {
+            let leaf_of_door = Shape.new()
+            leaf_of_door.step = 0.3f32
+            in_wall(p, mut leaf_of_door, o.wall, o.from + FRAME, o.from + o.wide - FRAME, o.sill, o.sill + o.high - FRAME, LEAF_FROM, LEAF_TO)
+            stripe(mut leaf_of_door, DOORS)
+            put_down(p, mut flat, leaf_of_door, still, 0.0f32, 0.6f32, 0.0f32, false)
+        }
+    }
+    for i in 0..p.things.len() { if p.things[i].kind == .Bookshelf { put_books(p, mut flat, p.things[i]) } }
+
+    let outside = Part.new(.Stripes)
+    outside.casts = false
+    outside.is_outside = true
+    let far = Shape.new()
+    far.step = 1000.0f32
+    for w in 0..4u64 { in_wall(p, mut far, SIDES[w], -AWAY - 0.1f32, p.length(SIDES[w]) + AWAY + 0.1f32, -8.0f32, 20.0f32, AWAY, AWAY + 0.1f32) }
+    put_down(p, mut outside, far, still, 0.0f32, 0.0f32, 0.0f32, false)
+
+    let parts: Vec<Part> = []
+    parts.push(move ground)
+    parts.push(move flat)
+    parts.push(move outside)
+    for i in 0..p.things.len() {
+        let t = p.things[i]
+        let part = Part.new(.Thing)
+        part.thing = i
+        // A rug throws no shadow worth drawing.
+        part.casts = t.kind != .Rug
+        put_down(p, mut part, t.shape(), math.Vec3.new(t.x, t.y, t.z), t.turn, t.kind.roughness(), 0.0f32, false)
+        parts.push(move part)
+    }
+    parts
+}

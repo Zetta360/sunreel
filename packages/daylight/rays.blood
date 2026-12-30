@@ -1,0 +1,202 @@
+namespace daylight
+
+// Finds what a ray hits. Triangles sit in a tree of boxes, so that most of them are never looked at.
+
+@derive(Copy)
+pub struct Tri {
+    pub a: math.Vec3
+    pub ab: math.Vec3
+    pub ac: math.Vec3
+    /// Its place in the model.
+    pub id: u32
+}
+
+@derive(Copy)
+struct Node {
+    lo: math.Vec3
+    hi: math.Vec3
+    /// The first triangle, or the first of the two boxes inside.
+    first: u32
+    /// Zero for a box with two boxes inside.
+    count: u32
+}
+
+@derive(Copy)
+pub struct Hit {
+    pub far: f32
+    pub id: u32
+    pub u: f32
+    pub v: f32
+    /// Seen from behind, which means from inside something.
+    pub behind: bool
+}
+
+pub const NOTHING: u32 = 0xFFFFFFFFu32
+const FAR: f32 = 1e30f32
+const BINS: u64 = 12u64
+
+pub struct Tree {
+    tris: Vec<Tri>
+    nodes: Vec<Node>
+}
+
+priv fn part(v: math.Vec3, axis: u32) -> f32 {
+    if axis == 0u32 { v.x } else if axis == 1u32 { v.y } else { v.z }
+}
+
+priv fn middle(t: Tri) -> math.Vec3 { t.a.add(t.ab.add(t.ac).scale(1.0f32 / 3.0f32)) }
+
+priv fn half_area(lo: math.Vec3, hi: math.Vec3) -> f32 {
+    let d = hi.sub(lo)
+    if d.x < 0.0f32 { return 0.0f32 }
+    d.x * d.y + d.y * d.z + d.z * d.x
+}
+
+pub fn Tree.new(move tris: Vec<Tri>) -> Tree {
+    let nodes: Vec<Node> = []
+    let n = tris.len().to_u32()
+    nodes.push(Node { lo: math.Vec3.ZERO, hi: math.Vec3.ZERO, first: 0u32, count: n })
+    let next: u64 = 0u64
+    while next < nodes.len() {
+        let first = nodes[next].first.to_u64()
+        let count = nodes[next].count.to_u64()
+        let lo = math.Vec3.splat(FAR)
+        let hi = math.Vec3.splat(-FAR)
+        let mid_lo = math.Vec3.splat(FAR)
+        let mid_hi = math.Vec3.splat(-FAR)
+        for i in first..(first + count) {
+            let t = tris[i]
+            let b = t.a.add(t.ab)
+            let c = t.a.add(t.ac)
+            lo = lo.min(t.a).min(b).min(c)
+            hi = hi.max(t.a).max(b).max(c)
+            mid_lo = mid_lo.min(middle(t))
+            mid_hi = mid_hi.max(middle(t))
+        }
+        nodes[next].lo = lo
+        nodes[next].hi = hi
+        let size = mid_hi.sub(mid_lo)
+        let axis = if size.x >= size.y && size.x >= size.z { 0u32 } else if size.y >= size.z { 1u32 } else { 2u32 }
+        let from = part(mid_lo, axis)
+        let wide = part(size, axis)
+        if count > 4u64 && wide > 1e-7f32 {
+            // Try a few places to cut, and take the one that leaves the least surface to hit.
+            let bin_lo: [math.Vec3; 12] = [math.Vec3.splat(FAR); 12]
+            let bin_hi: [math.Vec3; 12] = [math.Vec3.splat(-FAR); 12]
+            let bin_n: [u32; 12] = [0u32; 12]
+            for i in first..(first + count) {
+                let t = tris[i]
+                let k = bin_of(part(middle(t), axis), from, wide)
+                let b = t.a.add(t.ab)
+                let c = t.a.add(t.ac)
+                bin_lo[k] = bin_lo[k].min(t.a).min(b).min(c)
+                bin_hi[k] = bin_hi[k].max(t.a).max(b).max(c)
+                bin_n[k] = bin_n[k] + 1u32
+            }
+            let best = FAR
+            let cut: u64 = 0u64
+            for k in 1..BINS {
+                let l = (math.Vec3.splat(FAR), math.Vec3.splat(-FAR), 0u32)
+                let r = (math.Vec3.splat(FAR), math.Vec3.splat(-FAR), 0u32)
+                for j in 0..BINS {
+                    if j < k { l = (l.0.min(bin_lo[j]), l.1.max(bin_hi[j]), l.2 + bin_n[j]) } else { r = (r.0.min(bin_lo[j]), r.1.max(bin_hi[j]), r.2 + bin_n[j]) }
+                }
+                if l.2 == 0u32 || r.2 == 0u32 { continue }
+                let cost = half_area(l.0, l.1) * l.2.to_f32() + half_area(r.0, r.1) * r.2.to_f32()
+                if cost < best {
+                    best = cost
+                    cut = k
+                }
+            }
+            if cut > 0u64 {
+                let i = first
+                let j = first + count
+                while i < j {
+                    if bin_of(part(middle(tris[i]), axis), from, wide) < cut {
+                        i = i + 1u64
+                    } else {
+                        j = j - 1u64
+                        let other = tris[j]
+                        tris[j] = tris[i]
+                        tris[i] = other
+                    }
+                }
+                let at = nodes.len().to_u32()
+                let left = (i - first).to_u32()
+                nodes.push(Node { lo: math.Vec3.ZERO, hi: math.Vec3.ZERO, first: first.to_u32(), count: left })
+                nodes.push(Node { lo: math.Vec3.ZERO, hi: math.Vec3.ZERO, first: i.to_u32(), count: count.to_u32() - left })
+                nodes[next].first = at
+                nodes[next].count = 0u32
+            }
+        }
+        next = next + 1u64
+    }
+    Tree { tris: tris, nodes: nodes }
+}
+
+priv fn bin_of(x: f32, from: f32, wide: f32) -> u64 {
+    std.f32.clamp((x - from) / wide * 12.0f32, 0.0f32, 11.0f32).to_u32().to_u64()
+}
+
+/// Where the ray enters the box, or FAR.
+priv fn enter(n: Node, o: math.Vec3, inv: math.Vec3, limit: f32) -> f32 {
+    let ax = (n.lo.x - o.x) * inv.x
+    let bx = (n.hi.x - o.x) * inv.x
+    let ay = (n.lo.y - o.y) * inv.y
+    let by = (n.hi.y - o.y) * inv.y
+    let az = (n.lo.z - o.z) * inv.z
+    let bz = (n.hi.z - o.z) * inv.z
+    let t0 = std.f32.max(std.f32.max(std.f32.min(ax, bx), std.f32.min(ay, by)), std.f32.max(std.f32.min(az, bz), 0.0f32))
+    let t1 = std.f32.min(std.f32.min(std.f32.max(ax, bx), std.f32.max(ay, by)), std.f32.min(std.f32.max(az, bz), limit))
+    if t0 <= t1 { t0 } else { FAR }
+}
+
+priv fn turned(d: f32) -> f32 { 1.0f32 / (if std.f32.abs(d) < 1e-9f32 { 1e-9f32 } else { d }) }
+
+/// The first thing on the way, or with `any` whatever is found first.
+pub fn Tree.find(tree: view Tree, o: math.Vec3, d: math.Vec3, any: bool) -> Hit {
+    let inv = math.Vec3.new(turned(d.x), turned(d.y), turned(d.z))
+    let hit = Hit { far: FAR, id: NOTHING, u: 0.0f32, v: 0.0f32, behind: false }
+    if tree.tris.len() == 0u64 { return hit }
+    let todo: [u32; 64] = [0u32; 64]
+    let n: u64 = 1u64
+    while n > 0u64 {
+        n = n - 1u64
+        let node = tree.nodes[todo[n].to_u64()]
+        if enter(node, o, inv, hit.far) == FAR { continue }
+        if node.count == 0u32 {
+            let l = enter(tree.nodes[node.first.to_u64()], o, inv, hit.far)
+            let r = enter(tree.nodes[node.first.to_u64() + 1u64], o, inv, hit.far)
+            // The nearer one goes last and is looked at first.
+            if l <= r {
+                if r < FAR { todo[n] = node.first + 1u32; n = n + 1u64 }
+                if l < FAR { todo[n] = node.first; n = n + 1u64 }
+            } else {
+                if l < FAR { todo[n] = node.first; n = n + 1u64 }
+                todo[n] = node.first + 1u32
+                n = n + 1u64
+            }
+            continue
+        }
+        let first = node.first.to_u64()
+        for i in first..(first + node.count.to_u64()) {
+            let t = tree.tris[i]
+            let p = d.cross(t.ac)
+            let det = t.ab.dot(p)
+            if std.f32.abs(det) < 1e-12f32 { continue }
+            let k = 1.0f32 / det
+            let s = o.sub(t.a)
+            let u = s.dot(p) * k
+            if u < 0.0f32 || u > 1.0f32 { continue }
+            let q = s.cross(t.ab)
+            let v = d.dot(q) * k
+            if v < 0.0f32 || u + v > 1.0f32 { continue }
+            let far = t.ac.dot(q) * k
+            if far > 0.0f32 && far < hit.far {
+                hit = Hit { far: far, id: t.id, u: u, v: v, behind: det < 0.0f32 }
+                if any { return hit }
+            }
+        }
+    }
+    hit
+}

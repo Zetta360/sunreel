@@ -1,0 +1,60 @@
+namespace sunreel
+
+// Where the sun stands, for any place and moment.
+
+@derive(Copy)
+pub struct Sun {
+    /// Degrees above the horizon, with the bending of light in the air.
+    pub height: f64
+    /// Degrees from north over east.
+    pub azimuth: f64
+}
+
+priv fn rad(d: f64) -> f64 { d * std.f64.PI / 180.0 }
+priv fn deg(r: f64) -> f64 { r * 180.0 / std.f64.PI }
+priv fn turn(d: f64) -> f64 { d - 360.0 * std.f64.floor(d / 360.0) }
+
+/// `days` are counted from noon of 1 January 2000 in UTC, `latitude` and `longitude` in degrees to the north and east.
+/// The short formula of the Astronomical Almanac, good to about a hundredth of a degree from 1950 to 2050.
+pub fn sun_at(days: f64, latitude: f64, longitude: f64) -> Sun {
+    let mean = turn(280.460 + 0.9856474 * days)
+    let g = rad(turn(357.528 + 0.9856003 * days))
+    let ecliptic = rad(mean + 1.915 * std.f64.sin(g) + 0.020 * std.f64.sin(2.0 * g))
+    let tilt = rad(23.439 - 0.0000004 * days)
+    let ra = std.f64.atan2(std.f64.cos(tilt) * std.f64.sin(ecliptic), std.f64.cos(ecliptic))
+    let dec = std.f64.asin(std.f64.sin(tilt) * std.f64.sin(ecliptic))
+    let sidereal = turn(280.46062 + 360.98564737 * days + longitude)
+    let hour = rad(sidereal) - ra
+    let lat = rad(latitude)
+    let up = std.f64.sin(lat) * std.f64.sin(dec) + std.f64.cos(lat) * std.f64.cos(dec) * std.f64.cos(hour)
+    let high = deg(std.f64.asin(std.f64.clamp(up, -1.0, 1.0)))
+    let azimuth = std.f64.atan2(-std.f64.sin(hour) * std.f64.cos(dec), std.f64.cos(lat) * std.f64.sin(dec) - std.f64.sin(lat) * std.f64.cos(dec) * std.f64.cos(hour))
+    // Bennett's formula turned around, by Saemundsson.
+    let bent = if high > -1.0 { 1.02 / std.f64.tan(rad(high + 10.3 / (high + 5.11))) / 60.0 } else { 0.0 }
+    Sun { height: high + bent, azimuth: turn(deg(azimuth)) }
+}
+
+/// The direction to the sun inside the room. The window is in the wall at x = 0 and looks out to `facing`, in degrees
+/// from north over east. X goes into the room, Y up and Z to the right when you look in through the window.
+pub fn Sun.seen_from(s: Sun, facing: f64) -> math.Vec3 {
+    let up = std.f64.sin_cos(rad(s.height))
+    let side = std.f64.sin_cos(rad(s.azimuth - facing))
+    math.Vec3.new((-up.1 * side.1).to_f32(), up.0.to_f32(), (-up.1 * side.0).to_f32())
+}
+
+/// Half of what the sun covers in the sky, as a slope.
+pub const SUN_RADIUS: f32 = 0.00465f32
+
+/// How strong and which colour the sun is through the air at this height, 0 below the horizon.
+pub fn Sun.strength(s: Sun) -> math.Vec3 {
+    let high = std.f64.sin(rad(s.height)).to_f32()
+    let air = 1.0f32 / (std.f32.max(high, 0.0f32) + 0.06f32)
+    let there = std.f32.clamp(high / 0.02f32, 0.0f32, 1.0f32)
+    math.Vec3.new(std.f32.exp(-0.06f32 * air), std.f32.exp(-0.095f32 * air), std.f32.exp(-0.165f32 * air)).scale(34.0f32 * there)
+}
+
+pub fn Sun.sky(s: Sun) -> math.Vec3 {
+    let high = std.f64.sin(rad(s.height)).to_f32()
+    let t = std.f32.clamp((high + 0.12f32) / 0.5f32, 0.0f32, 1.0f32)
+    math.Vec3.new(3.3f32, 3.9f32, 4.8f32).scale(0.05f32 + 0.95f32 * t * t * (3.0f32 - 2.0f32 * t))
+}

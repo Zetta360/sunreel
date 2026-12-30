@@ -1,0 +1,102 @@
+namespace sunreel
+
+test "the sun stands where the reference says" {
+    // NREL's worked example for its solar position algorithm: Golden, Colorado, 17 October 2003, 12:30:30 at UTC-7.
+    // Zenith 50.11162 and azimuth 194.34024 degrees.
+    let s = sun_at(1385.0 + 7.5 / 24.0 + 30.0 / 86400.0, 39.742476, -105.1786)
+    assert std.f64.abs(s.height - (90.0 - 50.11162)) < 0.03 && std.f64.abs(s.azimuth - 194.34024) < 0.03
+}
+
+test "a window sees the sun on its own side" {
+    let west = Sun { height: 0.0, azimuth: 270.0 }.seen_from(270.0)
+    assert west.x < -0.999f32
+    // Looking in from the west, south is on the right.
+    let south_west = Sun { height: 30.0, azimuth: 225.0 }.seen_from(270.0)
+    assert south_west.x < 0.0f32 && south_west.z > 0.5f32 && std.f32.abs(south_west.y - 0.5f32) < 1e-5f32
+}
+
+const ROOM: Space = Space { wide: 5.0f32, high: 3.0f32, deep: 6.0f32, from: 1.6f32, to: 4.4f32, sill: 0.5f32, top: 2.7f32 }
+
+/// Pictures that have nothing in common: bars, a ring, a cross and so on.
+fn some_pictures(n: u32) -> Pictures {
+    let p = Pictures { w: 96u32, h: 64u32, px: [] }
+    for k in 0..n {
+        for y in 0..64u32 {
+            for x in 0..96u32 {
+                let a = x.to_f32() - 48.0f32
+                let b = y.to_f32() - 32.0f32
+                let r = std.f32.sqrt(a * a + b * b)
+                let on = match k % 4u32 {
+                    0u32 => (x / 16u32) % 2u32 == 0u32,
+                    1u32 => r > 14.0f32 && r < 27.0f32,
+                    2u32 => std.f32.abs(a) < 8.0f32 || std.f32.abs(b) < 8.0f32,
+                    _ => (y / 16u32) % 2u32 == 0u32,
+                }
+                p.px.push(if on { 255u8 } else { 0u8 })
+            }
+        }
+    }
+    p
+}
+
+/// Shoots exact rays from places in the picture back to random points of the sun's disc and compares what gets through
+/// with a picture. 1 is the same, 0 has nothing in common.
+fn likeness(s: view Screen, p: view Pictures, which: u32, place: Place, to_sun: math.Vec3) -> f32 {
+    let side = math.Vec3.Y.cross(to_sun).normalize_or_zero()
+    let up = to_sun.cross(side)
+    let n: f32 = 0.0f32
+    let sa: f32 = 0.0f32
+    let sb: f32 = 0.0f32
+    let saa: f32 = 0.0f32
+    let sbb: f32 = 0.0f32
+    let sab: f32 = 0.0f32
+    for i in 0..1500u32 {
+        let a = (chance(i, 1u32) * 1.9f32 - 0.95f32) * place.half_w
+        let b = (chance(i, 2u32) * 1.9f32 - 0.95f32) * place.half_h
+        let q = place.middle.add(place.on.right().scale(a)).add(place.on.up().scale(b))
+        let got: f32 = 0.0f32
+        let want: f32 = 0.0f32
+        for j in 0..400u32 {
+            let r = std.f32.sqrt(chance(i * 400u32 + j, 3u32)) * SUN_RADIUS
+            let t = std.f32.sin_cos(chance(i * 400u32 + j, 4u32) * std.f32.TAU)
+            let d = to_sun.add(side.scale(r * t.1)).add(up.scale(r * t.0))
+            let (y, z) = came_from(q, d)
+            got = got + s.lets_through(y, z, d)
+            // The picture as sharp as the disc of the sun allows.
+            let (_, w) = s.space.lands(y, z, to_sun)
+            want = want + (p.at(which, place, w) ?? 0.0f32)
+        }
+        n = n + 1.0f32
+        sa = sa + got
+        sb = sb + want
+        saa = saa + got * got
+        sbb = sbb + want * want
+        sab = sab + got * want
+    }
+    let bottom = std.f32.sqrt(std.f32.max(saa / n - sa * sa / n / n, 0.0f32) * std.f32.max(sbb / n - sb * sb / n / n, 0.0f32))
+    if bottom < 1e-9f32 { 0.0f32 } else { (sab / n - sa * sb / n / n) / bottom }
+}
+
+/// 21 March 2027 in Paris, `hour` in UTC.
+fn spring(hour: f64) -> math.Vec3 { sun_at(9940.5 + hour / 24.0 - 0.0, 48.8566, 2.3522).seen_from(255.0) }
+
+test "a film of eight pictures" {
+    let p = some_pictures(8u32)
+    let m: Vec<Moment> = []
+    for k in 0..8u32 { m.push(Moment { to_sun: spring(16.0 + k.to_f64() * 0.1), picture: k }) }
+    let .Some(s) = ROOM.screen(m, p, Wish { pitch: 0.016f32, row: 0.008f32, scatter: false, thin: 0.01f32, thick: 0.12f32 }) else { assert false; return }
+    for k in 0..8u32 {
+        let own = likeness(s, p, k, s.places[k.to_u64()], m[k.to_u64()].to_sun)
+        let other = likeness(s, p, k + 1u32 - 2u32 * (k % 2u32), s.places[k.to_u64()], m[k.to_u64()].to_sun)
+        assert own > 0.9f32
+        assert other < 0.4f32
+    }
+}
+
+test "three words at three hours" {
+    let p = some_pictures(3u32)
+    let m: Vec<Moment> = []
+    for k in 0..3u32 { m.push(Moment { to_sun: spring(14.5 + k.to_f64()), picture: k }) }
+    let .Some(s) = ROOM.screen(m, p, Wish { pitch: 0.016f32, row: 0.008f32, scatter: true, thin: 0.01f32, thick: 0.12f32 }) else { assert false; return }
+    for k in 0..3u32 { assert likeness(s, p, k, s.places[k.to_u64()], m[k.to_u64()].to_sun) > 0.9f32 }
+}

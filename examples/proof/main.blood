@@ -1,0 +1,69 @@
+namespace proof
+
+// Shows what a screen does with nothing but exact rays: one picture of the wall opposite the window for each minute that
+// is asked for. It knows nothing of the shortcuts that the live room takes.
+// PICTURES is a file of W x H bytes for each of COUNT pictures. FIRST and STEP are minutes in UTC, DAY is days since
+// 1 January 2000. Writes OUT with SHOTS pictures of 300 x 180 pixels, one byte each.
+
+priv fn number(name: str, usual: f64) -> f64 needs { std.sys.Env } {
+    if std.sys.Env.var_non_empty(name) is .Some(raw) { return try { std.num.parse_f64(raw)? } catch { std.Malformed { .. } => usual } }
+    usual
+}
+
+@overflow(wrap)
+priv fn chance(a: u32, b: u32) -> f32 {
+    let h = (a * 0x9E3779B1u32) ^ (b * 0x85EBCA77u32)
+    h = (h ^ (h >> 15u32)) * 0xC2B2AE3Du32
+    h = (h ^ (h >> 13u32)) * 0x27D4EB2Fu32
+    ((h ^ (h >> 16u32)) >> 8u32).to_f32() / 16777216.0f32
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio, std.sys.Fs } {
+    let w = number("W", 96.0).to_u32()
+    let h = number("H", 64.0).to_u32()
+    let count = number("COUNT", 8.0).to_u32()
+    let day = number("DAY", 9940.5)
+    let first = number("FIRST", 960.0)
+    let step = number("STEP", 6.0)
+    let facing = number("FACING", 255.0)
+    let shots = number("SHOTS", 8.0).to_u32()
+    let shot_first = number("SHOT_FIRST", first)
+    let shot_step = number("SHOT_STEP", step)
+    let px = try { std.sys.Fs.read(std.sys.Env.var_non_empty("PICTURES") ?? "build/pictures.raw")? } catch { _ => { std.sys.Stdio.eprintln("no pictures"); return 1u8 } }
+    let pictures = sunreel.Pictures { w: w, h: h, px: px }
+    let room = sunreel.Space { wide: 5.0f32, high: 3.0f32, deep: 6.0f32, from: 1.6f32, to: 4.4f32, sill: 0.5f32, top: 2.7f32 }
+    let moments: Vec<sunreel.Moment> = []
+    for k in 0..count { moments.push(sunreel.Moment { to_sun: sunreel.sun_at(day + (first + step * k.to_f64()) / 1440.0, 48.8566, 2.3522).seen_from(facing), picture: k }) }
+    let started = std.perf.now_ns()
+    let wish = sunreel.Wish { pitch: 0.016f32, row: 0.008f32, scatter: number("SCATTER", 0.0) > 0.5, thin: 0.01f32, thick: 0.12f32 }
+    let .Some(s) = room.screen(moments, pictures, wish) else { std.sys.Stdio.eprintln("no screen"); return 2u8 }
+    std.sys.Stdio.eprintln("solved in ${(std.perf.now_ns() - started).to_f64() / 1000000.0} ms: gap ${s.gap * 1000.0f32} mm, slit ${s.slit * 1000.0f32} mm, ${s.columns} x ${s.rows}, ${s.strips} strips, flat ${s.is_flat}")
+    let out: Vec<u8> = []
+    for n in 0..shots {
+        let sun = sunreel.sun_at(day + (shot_first + shot_step * n.to_f64()) / 1440.0, 48.8566, 2.3522)
+        let to_sun = sun.seen_from(facing)
+        if n < count { std.sys.Stdio.eprintln("  sun ${sun.height} high, at ${sun.azimuth}, picture ${s.places[n.to_u64()].half_w * 2.0f32} m wide on ${if s.places[n.to_u64()].on == .Back { "the back wall" } else { "another side" }}") }
+        let side = math.Vec3.Y.cross(to_sun).normalize_or_zero()
+        let up = to_sun.cross(side)
+        for y in 0..180u32 {
+            for x in 0..300u32 {
+                let q = math.Vec3.new(room.wide, room.high * (1.0f32 - (y.to_f32() + 0.5f32) / 180.0f32), room.deep * (x.to_f32() + 0.5f32) / 300.0f32)
+                let got: f32 = 0.0f32
+                for j in 0..200u32 {
+                    let id = (y * 300u32 + x) * 200u32 + j
+                    let r = std.f32.sqrt(chance(id, 3u32)) * sunreel.SUN_RADIUS
+                    let t = std.f32.sin_cos(chance(id, 4u32) * std.f32.TAU)
+                    let d = to_sun.add(side.scale(r * t.1)).add(up.scale(r * t.0))
+                    if d.x < -0.01f32 && d.y > 0.0f32 {
+                        let (wy, wz) = sunreel.came_from(q, d)
+                        got = got + s.lets_through(wy, wz, d)
+                    }
+                }
+                // As a share of what the slits can let through at most.
+                out.push((std.f32.sqrt(std.f32.min(got / 200.0f32 * s.pitch / s.slit, 1.0f32)) * 255.0f32).to_u8())
+            }
+        }
+    }
+    try { std.sys.Fs.write_atomic(std.sys.Env.var_non_empty("OUT") ?? "build/shots.raw", out)? } catch { _ => return 1u8 }
+    0u8
+}
