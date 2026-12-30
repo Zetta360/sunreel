@@ -56,6 +56,13 @@ export function bird(n, beats) {
 
 export const PAD = { w: 192, h: 128 };
 
+/// What the pad starts with: a small sun.
+export const example = () => paint(PAD.w, PAD.h, (g) => {
+  g.translate(PAD.w / 2, PAD.h / 2); g.lineWidth = 10; g.lineCap = "round";
+  g.beginPath(); g.arc(0, 0, 24, 0, 7); g.fill();
+  for (let i = 0; i < 8; i++) { g.rotate(Math.PI / 4); g.beginPath(); g.moveTo(38, 0); g.lineTo(52, 0); g.stroke(); }
+});
+
 /// A picture from a file, fitted into the pad. What there is less of becomes the light.
 export async function fromFile(file) {
   const img = await createImageBitmap(file), { w, h } = PAD, c = new OffscreenCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true });

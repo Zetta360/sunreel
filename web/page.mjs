@@ -1,5 +1,5 @@
 import { openRoom } from "./viewer.mjs";
-import { words, bird, fromFile, PAD } from "./pictures.mjs";
+import { words, bird, fromFile, example, PAD } from "./pictures.mjs";
 import { CITIES, byZone, moment, clock, wayOf } from "./places.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -14,7 +14,7 @@ let room = null, scene = null, light = null, time = 720, playing = 0, still = fa
 // ---------------------------------------------------------------- what the sun draws
 
 const blank = () => new Uint8Array(PAD.w * PAD.h);
-let frames = [blank()], frame = 0;
+let frames = [example()], frame = 0;
 
 /// Pictures and how many minutes lie between them.
 function pictures() {
@@ -157,6 +157,8 @@ function stand() {
   look.eye = [wish.away * (side ? 0.6 : 0.2), 1.45, at[2] < deep * 0.62 ? deep - 0.55 : 0.55];
   const d = at.map((v, i) => v - look.eye[i]);
   look.yaw = Math.atan2(d[0], -d[2]); look.pitch = Math.atan2(d[1] * 0.5, Math.hypot(d[0], d[2]));
+  // On a narrow page the panel covers the lower half, so the picture moves up.
+  if (innerWidth <= 760) look.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])) - 0.32;
   look.fov = innerWidth < 760 ? 74 : 60;
   // The panel covers the left, so the picture moves a little to the right.
   if (innerWidth >= 760) look.yaw -= 0.2;
@@ -228,8 +230,8 @@ async function renew(keepView) {
     if (want !== order) { order = want; return build(keepView); }
     if (!keepView) stand();
   }
-  const [a, b] = range();
-  go(scene && (time < scene.times[0] - 60 || time > scene.times.at(-1) + 60 || time < a || time > b) ? scene.times[0] : time, 24);
+  // A new design shows itself: the sun goes to the picture closest to where it was.
+  go(scene ? scene.times.reduce((p, t) => (Math.abs(t - time) < Math.abs(p - time) ? t : p)) : time, 24);
   remember();
 }
 let soon = 0;
