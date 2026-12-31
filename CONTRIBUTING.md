@@ -37,7 +37,8 @@ python3 -m http.server --bind 127.0.0.1 --directory build
 ```
 
 Open http://127.0.0.1:8000/web/, and copy the files again after every change. Look at it in a wide window and in one as
-narrow as a phone, and with `?backend=webgl2` in the address too.
+narrow as a phone, and with `?backend=webgl2` in the address too. On a Mac with Chrome and Node 22 or newer,
+`node tools/page-test.mjs` does a part of that for you.
 
 ## Changing the calculation or the room
 
@@ -50,9 +51,16 @@ tools/blood.sh test --release
 tools/web.sh
 tools/js.sh
 node --test js/test.mjs
+node tools/page-test.mjs
 ```
 
 All tests have to pass. If you change what the sun or the sheets do, add a test that fails without your change.
+
+## What happens with your pull request
+
+GitHub builds everything and runs all these tests. It takes some minutes, and for your first contribution it only starts
+after a click of the reviewer. A red cross is no drama: open "Details" and it says what went wrong. Green does not mean
+accepted. The tests know if the page works, and not if a change is good. That is what the review is for.
 
 ## What a change should keep
 

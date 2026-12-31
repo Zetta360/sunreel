@@ -89,6 +89,8 @@ in `build/js`, and `node --test js/test.mjs` tests it. It is not on npm yet.
 | `examples/js`, `js` | The package for JavaScript. |
 | `examples/proof` | Draws the wall with nothing but exact rays, to check the live room against. |
 
+All tests run on GitHub for every pull request, see [tests.yml](.github/workflows/tests.yml).
+
 ## What was checked
 
 - The sun stands where the worked example of NREL's solar position algorithm says, within 0.03 degrees.
