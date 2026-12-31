@@ -112,7 +112,7 @@ const KIT_CELL: f32 = 0.5f32
 
 /// The two sheets of the kit for two pictures of `w` x `h` bytes each. One of them shows when the kit is turned a little
 /// to one side, and the other when it is turned to the other side.
-pub fn kit(first: view [u8], second: view [u8], w: u32, h: u32) -> (Sheet, Sheet) {
+pub fn kit(first: [u8], second: [u8], w: u32, h: u32) -> (Sheet, Sheet) {
     let half = KIT_PITCH * 0.5f32
     let left = (KIT_WIDE - KIT_COLUMNS.to_f32() * KIT_PITCH) * 0.5f32
     let most_w = KIT_COLUMNS.to_f32() * KIT_PITCH
@@ -161,7 +161,7 @@ pub fn kit(first: view [u8], second: view [u8], w: u32, h: u32) -> (Sheet, Sheet
 }
 
 /// Between the pixels of a picture, 0 to 255. Dark outside it.
-priv fn smooth(px: view [u8], w: u32, h: u32, u: f32, v: f32) -> f32 {
+priv fn smooth(px: [u8], w: u32, h: u32, u: f32, v: f32) -> f32 {
     if u <= 0.0f32 || v <= 0.0f32 || u >= 1.0f32 || v >= 1.0f32 { return 0.0f32 }
     let x = std.f32.clamp(u * w.to_f32() - 0.5f32, 0.0f32, w.to_f32() - 1.0f32)
     let y = std.f32.clamp(v * h.to_f32() - 0.5f32, 0.0f32, h.to_f32() - 1.0f32)
@@ -174,7 +174,7 @@ priv fn smooth(px: view [u8], w: u32, h: u32, u: f32, v: f32) -> f32 {
 }
 
 /// The kit as three pages of A4: how it works on paper, and the two sheets for clear film.
-pub fn kit_pdf(first: view [u8], second: view [u8], w: u32, h: u32) -> Vec<u8> {
+pub fn kit_pdf(first: [u8], second: [u8], w: u32, h: u32) -> Vec<u8> {
     let (outer, inner) = kit(first, second, w, h)
     let how: Vec<u8> = []
     write(mut how, 25.0f32, 178.0f32, 11.0f32, "Sunreel, a kit to try by hand")
