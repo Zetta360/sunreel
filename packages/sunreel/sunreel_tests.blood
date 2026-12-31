@@ -2,9 +2,51 @@ namespace sunreel
 
 test "the sun stands where the reference says" {
     // NREL's worked example for its solar position algorithm: Golden, Colorado, 17 October 2003, 12:30:30 at UTC-7.
-    // Zenith 50.11162 and azimuth 194.34024 degrees.
+    // Zenith 50.11162 and azimuth 194.34024 degrees. It takes the thin air of the
+    // mountains there, which bends the light by 0.0038 degrees less, and an Earth that turns as evenly as a clock.
     let s = sun_at(1385.0 + 7.5 / 24.0 + 30.0 / 86400.0, 39.742476, -105.1786)
-    assert std.f64.abs(s.height - (90.0 - 50.11162)) < 0.03 && std.f64.abs(s.azimuth - 194.34024) < 0.03
+    assert std.f64.abs(s.height - (90.0 - 50.11162)) < 0.005 && std.f64.abs(s.azimuth - 194.34024) < 0.004
+}
+
+test "the sun stands where NASA says" {
+    // From Horizons: days, latitude, longitude, azimuth and height with refraction.
+    let rows: [(f64, f64, f64, f64, f64); 8] = [
+        (-9102.0, 14.353, 50.033, 236.59979, 33.86627),
+        (-5406.982638888889, -63.457, -2.016, 357.87365, 29.38450),
+        (-2103.332638888889, 49.002, 165.299, 234.58825, 31.08654),
+        (2205.0534722222224, 14.493, -41.716, 145.29905, 46.79138),
+        (5345.295138888889, -68.422, -88.211, 343.01246, 8.47372),
+        (10021.536805555555, -7.721, -125.404, 296.90448, 16.86127),
+        (13070.72361111111, 62.257, 127.986, 212.89925, 15.14825),
+        (16984.770833333332, -12.967, 126.616, 310.18337, 34.67368),
+    ]
+    for i in 0..8u64 {
+        let r = rows[i]
+        let s = sun_at(r.0, r.1, r.2)
+        let aside = s.azimuth - r.3 - 360.0 * std.f64.round((s.azimuth - r.3) / 360.0)
+        assert std.f64.abs(s.height - r.4) < 0.0004 && std.f64.abs(aside) * std.f64.cos(rad(r.4)) < 0.0004
+    }
+}
+
+test "the short curve is the full calculation" {
+    // One of these has the leap second of 1 January 2017 in it.
+    for k in 0..40u32 {
+        let from = 6202.5 + k.to_f64() * 97.0
+        let c = sun_curve(from)
+        for i in 0..9u32 {
+            let x = i.to_f64() * 0.25 - 1.0
+            let days = from + (x + 1.0) * CURVE_DAYS * 0.5
+            let value: [f64; 2] = [0.0, 0.0]
+            for w in 0..2u64 {
+                let n: u64 = 6u64
+                while n > 0u64 { n = n - 1u64; value[w] = c[w * 6u64 + n] + (x - CURVE_AT[n]) * value[w] }
+            }
+            let s = track(days, leaps(from))
+            let turn = value[0] - s.ahead
+            assert std.f64.abs(turn - 2.0 * std.f64.PI * std.f64.round(turn / (2.0 * std.f64.PI))) < 1e-7 && std.f64.abs(value[1] - s.north) < 1e-7
+        }
+    }
+    assert sun_curve(6202.5)[13] == 6209.5 && sun_curve(7000.0)[13] > 1e8
 }
 
 test "a window sees the sun on its own side" {

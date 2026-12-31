@@ -6,6 +6,8 @@
 
 **[Open it in the browser ↗](https://zetta360.github.io/sunreel/)** or [watch the film](https://zetta360.github.io/sunreel/film.mp4), 51 seconds with sound.
 
+Its sun is **the fastest and most exact of 25 packages**, measured against NASA's data. [See the benchmark](#the-fastest-and-most-exact-of-25).
+
 You write a word, draw a small film, or choose a clock. Sunreel works out two sheets with narrow slits for your window.
 At 11:30 the sun writes HELLO on the wall behind the room, an hour later SUN, and in between there are only patches of
 light, as under a tree. There is no projector and no power. The page shows it live in a room, with beams in the air and
@@ -16,6 +18,15 @@ light that bounces off walls and floor, and gives you both sheets as files to pr
 *Two words in one sheet. Where the light falls through the slits, only one of them is left.*
 
 Written in [Blood](https://github.com/anomalyco/blood) with the engine [Fletch](https://github.com/jonathanperis/fletch).
+
+## The fastest and most exact of 25
+
+[![Mean error and calls per second of 25 packages. Sunreel stands alone in the corner that is both fast and exact.](docs/benchmark.svg)](#how-exact-the-sun-is)
+
+To hit the wall at the right minute, Sunreel has to know where the sun stands. We compared it with 24 packages from npm,
+all that we found and could run, and measured them all against NASA's data. **It came first in all three: mean error, worst
+error and speed.** [All 25, and what to know about the numbers](#how-exact-the-sun-is). You can use it on its own, with `sunAt` in the
+[package for JavaScript](js/README.md).
 
 ## How it works
 
@@ -87,13 +98,14 @@ in `build/js`, and `node --test js/test.mjs` tests it. It is not on npm yet.
 | `packages/room` | The room, its furniture and the drawing. |
 | `examples/web`, `web` | The page. `engrave.mjs` prints its pictures as grain, `figures.mjs` moves them. |
 | `examples/js`, `js` | The package for JavaScript. |
+| `bench` | Compares where the sun stands with NASA and with 24 other packages. |
 | `examples/proof` | Draws the wall with nothing but exact rays, to check the live room against. |
 
 All tests run on GitHub for every pull request, see [tests.yml](.github/workflows/tests.yml).
 
 ## What was checked
 
-- The sun stands where the worked example of NREL's solar position algorithm says, within 0.03 degrees.
+- The sun stands where NASA says, within 0.0005 degrees from 1973 to 2025. See [below](#how-exact-the-sun-is).
 - Rays from random points of the sun's disc, shot through both sheets, draw the pictures that were asked for. The same
   holds for sheets drawn from the cuts of the files alone, with all their bridges.
 - As much light arrives in the room as comes through the screen, and bounces neither lose nor add any.
@@ -103,6 +115,64 @@ All tests run on GitHub for every pull request, see [tests.yml](.github/workflow
   draw the pictures with a likeness of 0.96, neither mirrored nor mixed up.
 - The test kit was printed to pixels at 600 dpi and turned in simulated sun. Both pictures came out, one at a time, and also
   with the sheets 1 mm to the side, a quarter of a degree crooked and 11 mm apart. No printed kit was tried yet.
+
+## How exact the sun is
+
+Compared with [NASA's Horizons](https://ssd.jpl.nasa.gov/horizons/) at 7,695 moments from 1973 to 2025 and 60 places that
+were drawn at random:
+
+| | mean error | worst error | calls per second |
+|---|---|---|---|
+| **sunreel** | 0.00005° | 0.00021° | 5,809,000 |
+| swisseph-wasm 1.1.0 | 0.00010° | 0.00059° | 55,000 |
+| js-ephemeris-lite 1.5.0 | 0.00011° | 0.00040° | 17,000 |
+| @astrologer/ephemera 1.4.0 | 0.00012° | 0.00045° | 372,000 |
+| open-ephemeris 0.2.0 | 0.00019° | 0.00060° | 49,000 |
+| @astronomy-bundle/sun 9.38.0 | 0.00100° | 0.00299° | 9,000 |
+| caelus 0.29.0 | 0.00100° | 0.00296° | 7,000 |
+| @openwaters/almanac 0.16.1 | 0.00102° | 0.00299° | 357,000 |
+| astronomy-engine 2.1.19 | 0.00102° | 0.00299° | 206,000 |
+| solar-spa 3.0.0 | 0.00103° | 0.00298° | 159,000 |
+| nrel-spa 2.2.0 | 0.00103° | 0.00300° | 138,000 |
+| sunrise-sunset-js 4.0.0 | 0.00103° | 0.00300° | 135,000 |
+| @ricemath/solar 0.1.2 | 0.00103° | 0.00297° | 140,000 |
+| @observerly/astrometry 0.79.0 | 0.00220° | 0.00511° | 46,000 |
+| astronomy-bundle 7.7.7 | 0.00231° | 0.00545° | 34,000 |
+| meeusjs 1.0.4 | 0.00252° | 0.01023° | 281,000 |
+| sun-position_grena3 1.1.1 | 0.00321° | 0.01118° | 636,000 |
+| suncalc 2.1.4 | 0.00410° | 0.01530° | 2,987,000 |
+| @litejs/sun 26.8.0 | 0.00443° | 0.01808° | 581,000 |
+| @ifc-lite/solar 1.15.7 | 0.00479° | 0.01777° | 2,779,000 |
+| @tubular/astronomy 3.5.6 | 0.00620° | 0.01413° | 205,000 |
+| suncalc3 2.0.5 | 0.31492° | 0.53037° | 3,876,000 |
+| suncalc2 1.8.1 | 0.31492° | 0.53037° | 3,800,000 |
+| suncalc-ts 3.1.2 | 0.31492° | 0.53037° | 3,796,000 |
+| @math.gl/sun 4.1.1 | 0.32690° | 0.54255° | 3,784,000 |
+
+Node 26 on an Apple M3 Pro. [bench/sun.mjs](bench/sun.mjs) draws new places and moments every time, so your numbers will
+differ a little, and [bench/rivals.mjs](bench/rivals.mjs) shows how each package was asked. Is one missing, or could one do
+better? Please tell us. What to know about the numbers:
+
+- **You will not see the difference on a wall.** The sun is 0.53 degrees wide, and most of these are good enough for that.
+- In four other draws Sunreel was first in both errors too.
+- The first five are all excellent. Part of what the other four are off, above all near the poles, is one small thing: the axis
+  of the Earth wobbles by some metres, and NASA measures the azimuth from where it really points. Sunreel does the same with
+  the mean place of the axis.
+- Sunreel's path of the sun is fitted to Horizons, and Horizons is the measure here, which helps it a little. The moments of
+  the comparison were not used for the fit.
+- Most of the others leave out one thing: the Earth does not turn as evenly as a clock. Sunreel has a table of that. How it
+  will turn in the future is unknown to everybody, so the comparison ends with 2025.
+- Where a package can leave out the air, it was compared without it. Near the horizon, real air bends the light by up to
+  some tenths of a degree more or less than any formula says.
+- `suncalc2`, `suncalc3`, `suncalc-ts` and `@math.gl/sun` use the method of the first `suncalc`. That one has become
+  much more exact since. `sun-position_grena3` is made for 2010 and later, and was only asked about that.
+- The speed is for days that were asked for before, and for about 130 questions about one place before the next. The first
+  question about a new stretch of eight days takes about 20 millionths of a second. With a new place in every call,
+  `suncalc3` is as fast in Node. Many of the others do much more: the moon, the planets, sunrise and sunset.
+- Not compared: `sun-position`, which has to load time zones from the internet first, more packages with the same Swiss
+  Ephemeris inside, services that need a key, and libraries that give only the parts to work it out yourself.
+
+[tools/sun-table.mjs](tools/sun-table.mjs) makes the table from NASA's data. It should be run again once in a few years.
 
 ## Limits
 

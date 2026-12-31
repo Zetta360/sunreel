@@ -14,24 +14,129 @@ priv fn rad(d: f64) -> f64 { d * std.f64.PI / 180.0 }
 priv fn deg(r: f64) -> f64 { r * 180.0 / std.f64.PI }
 priv fn turn(d: f64) -> f64 { d - 360.0 * std.f64.floor(d / 360.0) }
 
+/// Adds up swings of three numbers each, see sun_table.blood. `t` is in centuries from 2000.
+priv fn swing(rows: [f64], t: f64) -> f64 {
+    let sum: f64 = 0.0
+    let i: u64 = 0u64
+    while i < rows.len() {
+        sum = sum + rows[i] * std.f64.sin(rad(rows[i + 1u64] + rows[i + 2u64] * t))
+        i = i + 3u64
+    }
+    sum
+}
+
+/// How many seconds UTC was put back until this day.
+priv fn leaps(days: f64) -> f64 {
+    let n: f64 = 0.0
+    for i in 0..LEAPS.len() { if LEAPS[i] <= days { n = n + 1.0 } }
+    n
+}
+
+/// How many seconds the Earth has turned ahead of UTC. A smooth curve through the table, and 0 before 1972, when UTC
+/// was kept close to it in small steps.
+priv fn ahead(days: f64, leaps: f64) -> f64 {
+    let x = (days - TURN_FIRST) / TURN_STEP
+    if x < 0.0 { return 0.0 }
+    let last = TURN.len() - 1u64
+    if x >= last.to_f64() { return TURN[last] + leaps }
+    let i = std.f64.floor(x).to_u64()
+    let f = x - i.to_f64()
+    let b = TURN[i]
+    let c = TURN[i + 1u64]
+    let a = if i == 0u64 { b } else { TURN[i - 1u64] }
+    let d = if i + 2u64 > last { c } else { TURN[i + 2u64] }
+    b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a))) + leaps
+}
+
+/// The sun as seen from the middle of the Earth.
+@derive(Copy)
+pub struct Track {
+    /// How far the Earth has to turn on until the sun is south of Greenwich, taken from the time of the day in UTC. In
+    /// radians, and it only changes slowly.
+    pub ahead: f64
+    /// The sine of its height above the equator.
+    pub north: f64
+    /// How far away it is, in its mean distance.
+    pub far: f64
+}
+
+/// `days` are counted from noon of 1 January 2000 in UTC. `leaps` are the seconds that UTC was put back until then.
+priv fn track(days: f64, leaps: f64) -> Track {
+    // Seconds from UTC to the even time that the planets keep. Before 1972 roughly.
+    let even = if days < TURN_FIRST { 42.18 + (days - TURN_FIRST) * 0.00163 } else { 42.184 + leaps }
+    let t = (days + even / 86400.0) / 36525.0
+    let along = rad(SUN_LONGITUDE[0] + t * (SUN_LONGITUDE[1] + t * (SUN_LONGITUDE[2] + t * SUN_LONGITUDE[3])) + swing(SUN_LONGITUDE_SWINGS, t) + t * swing(SUN_LONGITUDE_GROWING, t))
+    let above = rad(swing(SUN_LATITUDE, t))
+    let tilt = rad(swing(TILT, t) + TILT_CHANGE * t)
+    let x = std.f64.cos(above) * std.f64.cos(along)
+    let y = std.f64.cos(above) * std.f64.sin(along) * std.f64.cos(tilt) - std.f64.sin(above) * std.f64.sin(tilt)
+    let z = std.f64.cos(above) * std.f64.sin(along) * std.f64.sin(tilt) + std.f64.sin(above) * std.f64.cos(tilt)
+    // The turning of the Earth, without the whole turn that every day has anyway.
+    let turned = days + ahead(days, leaps) / 86400.0
+    let axis = (0.014506 + t * (4612.156534 + t * 1.3915817)) / 3600.0 + swing(NUTATION, t) * std.f64.cos(tilt)
+    let angle = rad(360.0 * (0.779057273264 + 0.00273781191135448 * turned) + 360.0 * (turned - days) + axis) - std.f64.atan2(y, x)
+    Track { ahead: angle - 2.0 * std.f64.PI * std.f64.round(angle / (2.0 * std.f64.PI)), north: z, far: swing(SUN_DISTANCE, t) }
+}
+
+/// Of the size of the Earth in distances to the sun, and of its speed in speeds of light.
+const EARTH: f64 = 0.0000426352
+const EARTH_SPEED: f64 = 0.0000015515
+
 /// `days` are counted from noon of 1 January 2000 in UTC, `latitude` and `longitude` in degrees to the north and east.
-/// The short formula of the Astronomical Almanac, good to about a hundredth of a degree from 1950 to 2050.
+/// Good to about a ten-thousandth of a degree from 1972 on, in the air that NASA's tables take: 10 degrees Celsius and
+/// 1010 hectopascals. Real air bends the light of a low sun by more or less, and that is a larger error than all others.
 pub fn sun_at(days: f64, latitude: f64, longitude: f64) -> Sun {
-    let mean = turn(280.460 + 0.9856474 * days)
-    let g = rad(turn(357.528 + 0.9856003 * days))
-    let ecliptic = rad(mean + 1.915 * std.f64.sin(g) + 0.020 * std.f64.sin(2.0 * g))
-    let tilt = rad(23.439 - 0.0000004 * days)
-    let ra = std.f64.atan2(std.f64.cos(tilt) * std.f64.sin(ecliptic), std.f64.cos(ecliptic))
-    let dec = std.f64.asin(std.f64.sin(tilt) * std.f64.sin(ecliptic))
-    let sidereal = turn(280.46062 + 360.98564737 * days + longitude)
-    let hour = rad(sidereal) - ra
-    let lat = rad(latitude)
-    let up = std.f64.sin(lat) * std.f64.sin(dec) + std.f64.cos(lat) * std.f64.cos(dec) * std.f64.cos(hour)
-    let high = deg(std.f64.asin(std.f64.clamp(up, -1.0, 1.0)))
-    let azimuth = std.f64.atan2(-std.f64.sin(hour) * std.f64.cos(dec), std.f64.cos(lat) * std.f64.sin(dec) - std.f64.sin(lat) * std.f64.cos(dec) * std.f64.cos(hour))
-    // Bennett's formula turned around, by Saemundsson.
-    let bent = if high > -1.0 { 1.02 / std.f64.tan(rad(high + 10.3 / (high + 5.11))) / 60.0 } else { 0.0 }
-    Sun { height: high + bent, azimuth: turn(deg(azimuth)) }
+    let s = track(days, leaps(days))
+    let level = std.f64.sqrt(1.0 - s.north * s.north)
+    let (sin, cos) = std.f64.sin_cos(rad(latitude))
+    let (east_of, along) = std.f64.sin_cos(rad(longitude))
+    // The axis of the Earth does not go through the pole of the maps, and north is where it points. This is its mean place
+    // from the IERS conventions, without the wobble around it of up to 10 metres. Close to the poles it stops growing.
+    let years = days / 365.25
+    let wobble = rad((0.055 + 0.001677 * years) * east_of + (0.3205 + 0.00346 * years) * along) / 3600.0 * sin / std.f64.max(cos, 0.02)
+    let hour = 2.0 * std.f64.PI * (days - std.f64.floor(days)) + s.ahead + rad(longitude) + wobble
+    let toward = level * std.f64.cos(hour)
+    // From the middle of the Earth to its surface, which is no perfect ball, and the light meets a moving Earth.
+    let east = EARTH_SPEED * cos - level * std.f64.sin(hour)
+    let north = cos * s.north - sin * toward + EARTH * 0.0067 * sin * cos
+    let up = sin * s.north + cos * toward - EARTH * (1.0 - 0.00335 * sin * sin) / s.far
+    let high = deg(std.f64.atan2(up, std.f64.sqrt(east * east + north * north)))
+    // Bennett's formula turned around, by Saemundsson, and with what it lacks straight above.
+    let bent = if high > -1.0 { 1.02 / std.f64.tan(rad(high + 10.3 / (high + 5.11))) / 60.0 + 0.0000321 } else { 0.0 }
+    Sun { height: high + bent, azimuth: turn(deg(std.f64.atan2(east, north))) }
+}
+
+/// So many days share one short curve in `sun_curve`.
+pub const CURVE_DAYS: f64 = 8.0
+/// Where in these days it is taken from the full calculation, from -1 to 1. Closest at the ends, so that it is good everywhere.
+const CURVE_AT: [f64; 6] = [-0.9659258262890683, -0.7071067811865476, -0.25881904510252074, 0.25881904510252074, 0.7071067811865476, 0.9659258262890683]
+
+/// The track of `CURVE_DAYS` days from `from` on as a short curve, for whoever needs the sun very often: six numbers for
+/// `ahead`, six for `north`, the distance, and the day in it on which UTC gets a second more, or a day far away.
+/// With x from -1 to 1 a curve is c0 + (x - x0) * (c1 + (x - x1) * (c2 + ...)), where x0, x1 ... are the `CURVE_AT`.
+pub fn sun_curve(from: f64) -> [f64; 14] {
+    let before = leaps(from)
+    let out: [f64; 14] = [0.0; 14]
+    let half = CURVE_DAYS * 0.5
+    let first: f64 = 0.0
+    for i in 0..6u64 {
+        let s = track(from + half + half * CURVE_AT[i], before)
+        if i == 0u64 { first = s.ahead }
+        // Without a jump by a whole turn.
+        out[i] = s.ahead - 2.0 * std.f64.PI * std.f64.round((s.ahead - first) / (2.0 * std.f64.PI))
+        out[i + 6u64] = s.north
+        out[12] = out[12] + s.far / 6.0
+    }
+    for k in 1..6u64 {
+        let i: u64 = 5u64
+        while i >= k {
+            for c in 0..2u64 { out[c * 6u64 + i] = (out[c * 6u64 + i] - out[c * 6u64 + i - 1u64]) / (CURVE_AT[i] - CURVE_AT[i - k]) }
+            i = i - 1u64
+        }
+    }
+    out[13] = 1e9
+    for i in 0..LEAPS.len() { if LEAPS[i] > from && LEAPS[i] < from + CURVE_DAYS { out[13] = LEAPS[i] } }
+    out
 }
 
 /// The direction to the sun inside the room. The window is in the wall at x = 0 and looks out to `facing`, in degrees
