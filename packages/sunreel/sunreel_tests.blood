@@ -24,7 +24,7 @@ test "the sun stands where NASA says" {
         let r = rows[i]
         let s = sun_at(r.0, r.1, r.2)
         let aside = s.azimuth - r.3 - 360.0 * std.f64.round((s.azimuth - r.3) / 360.0)
-        assert std.f64.abs(s.height - r.4) < 0.0004 && std.f64.abs(aside) * std.f64.cos(rad(r.4)) < 0.0006
+        assert std.f64.abs(s.height - r.4) < 0.0004 && std.f64.abs(aside) * std.f64.cos(rad(r.4)) < 0.0004
     }
 }
 

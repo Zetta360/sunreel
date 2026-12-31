@@ -87,9 +87,14 @@ const EARTH_SPEED: f64 = 0.0000015515
 /// 1010 hectopascals. Real air bends the light of a low sun by more or less, and that is a larger error than all others.
 pub fn sun_at(days: f64, latitude: f64, longitude: f64) -> Sun {
     let s = track(days, leaps(days))
-    let hour = 2.0 * std.f64.PI * (days - std.f64.floor(days)) + s.ahead + rad(longitude)
     let level = std.f64.sqrt(1.0 - s.north * s.north)
     let (sin, cos) = std.f64.sin_cos(rad(latitude))
+    let (east_of, along) = std.f64.sin_cos(rad(longitude))
+    // The axis of the Earth does not go through the pole of the maps, and north is where it points. This is its mean place
+    // from the IERS conventions, without the wobble around it of up to 10 metres. Close to the poles it stops growing.
+    let years = days / 365.25
+    let wobble = rad((0.055 + 0.001677 * years) * east_of + (0.3205 + 0.00346 * years) * along) / 3600.0 * sin / std.f64.max(cos, 0.02)
+    let hour = 2.0 * std.f64.PI * (days - std.f64.floor(days)) + s.ahead + rad(longitude) + wobble
     let toward = level * std.f64.cos(hour)
     // From the middle of the Earth to its surface, which is no perfect ball, and the light meets a moving Earth.
     let east = EARTH_SPEED * cos - level * std.f64.sin(hour)

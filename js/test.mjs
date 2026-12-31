@@ -101,8 +101,10 @@ const apart = (a, b) => { const r = Math.PI / 180, v = ([az, h]) => [Math.cos(h 
 test("the sun stands within a thousandth of a degree of where NASA says", () => {
   for (const [at, latitude, longitude, azimuth, height] of NASA) {
     const s = sunAt(new Date(at), { latitude, longitude }), off = apart([s.azimuth, s.height], [azimuth, height]);
-    assert.ok(off < 0.0006, `${at}: ${off}`);
+    assert.ok(off < 0.0004, `${at}: ${off}`);
   }
+  // At the poles themselves every direction is south or north, but the height is still a number that makes sense.
+  for (const latitude of [90, -90]) { const s = sunAt(new Date("2027-06-21T12:00Z"), { latitude, longitude: 0 }); assert.ok(Math.abs(Math.abs(s.height) - 23.44) < 0.05 && s.azimuth >= 0 && s.azimuth < 360, JSON.stringify(s)); }
 });
 
 test("the sun goes on evenly from one curve to the next and through a leap second", () => {
