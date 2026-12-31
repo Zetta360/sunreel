@@ -1,0 +1,11 @@
+Package {
+    name: "sunreel_sun"
+    version: "0.1.0"
+    entry: "sunreel_sun.root"
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "sunreel" },
+    ]
+    ffi: Ffi { symbols: ["sunreel_*"] }
+}

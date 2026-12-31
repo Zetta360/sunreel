@@ -74,8 +74,11 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
       assert.ok(await run("document.documentElement.scrollWidth") <= width, "the page is wider than the window");
 
       // The room is there: its part of the screen is neither empty nor all of one colour.
+      const keep = (png, what) => { if (pictures) { mkdirSync(pictures, { recursive: true }); writeFileSync(join(pictures, `${name}${what}.png`), Buffer.from(png, "base64")); } };
+      keep(await picture(), ", top");
+      await run(`document.getElementById("stage").scrollIntoView(); new Promise((done) => setTimeout(done, 1500))`);
       const png = await picture();
-      if (pictures) { mkdirSync(pictures, { recursive: true }); writeFileSync(join(pictures, `${name}.png`), Buffer.from(png, "base64")); }
+      keep(png, "");
       const spread = await run(`(async () => {
         const image = await createImageBitmap(await (await fetch("data:image/png;base64,${png}")).blob()), r = document.getElementById("view").getBoundingClientRect();
         const g = new OffscreenCanvas(64, 40).getContext("2d");
@@ -92,9 +95,10 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
         slide.value = slide.max; slide.dispatchEvent(new Event("input"));
         slide.scrollIntoView({ block: "center" });
         for (let i = 0; i < 50 && !document.getElementById("aim-says").textContent.startsWith("the next"); i++) await new Promise((done) => setTimeout(done, 100));
-        return { count: rows.length, first: ["mean", "worst", "speed"].every((k) => rows.every((r) => r.name === "sunreel" || (k === "speed" ? r[k] < rows[0][k] : r[k] > rows[0][k]))) && rows[0].name, now: numbers(document), before: numbers(raw), race: document.querySelectorAll("#race li").length, all: document.querySelectorAll("#all tr").length, says: document.getElementById("aim-says").textContent };
+        return { count: rows.length, faster: rows.filter((r) => r.start < rows[0].start).map((r) => r.name), first: ["mean", "worst", "speed"].every((k) => rows.every((r) => r.name === "sunreel" || (k === "speed" ? r[k] < rows[0][k] : r[k] > rows[0][k]))) && rows[0].name, now: numbers(document), before: numbers(raw), race: document.querySelectorAll("#race li").length, all: document.querySelectorAll("#all tr").length, says: document.getElementById("aim-says").textContent };
       })()`);
       assert.equal(best.first, "sunreel", "the page says that Sunreel is first, and results.json does not");
+      assert.equal(best.faster.length, 1, "the page says that one package starts faster, and results.json does not");
       assert.deepEqual(best.before, best.now, "the numbers in index.html are not those of results.json");
       assert.deepEqual([best.race, best.all], [8, best.count]);
       assert.match(best.says, /^the next best, /);
