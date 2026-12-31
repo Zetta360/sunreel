@@ -70,7 +70,8 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
       drawn = result.backend;
       if (query) assert.equal(result.backend, "webgl2");
       assert.ok(result.times.length > 0, "the sun draws nothing");
-      assert.equal(await run("document.documentElement.scrollWidth"), width, "the page is wider than the window");
+      // Where scroll bars always show, they lie over the edge of the pictures that go from side to side.
+      assert.ok(await run("document.documentElement.scrollWidth") <= width, "the page is wider than the window");
 
       // The room is there: its part of the screen is neither empty nor all of one colour.
       const png = await picture();
