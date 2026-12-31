@@ -1,0 +1,200 @@
+namespace sunreel_js
+
+// What the JavaScript package in `js` calls. Only the calculation, nothing that draws.
+//
+// `room` is always the width, height and sill of the window, then depth, width and height of the room, in metres.
+// `place` is latitude, longitude and where the window looks in degrees from north over east. Moments are days since
+// noon of 1 January 2000 in UTC. Surfaces are 0 back, 1 floor, 2 left, 3 right.
+
+struct Held {
+    screen: sunreel.Screen
+    moments: Vec<f64>
+    latitude: f64
+    longitude: f64
+    facing: f64
+}
+
+const SIDES: [sunreel.Surface; 4] = [.Back, .Floor, .Left, .Right]
+
+priv fn number_of(on: sunreel.Surface) -> f32 { match on { .Back => 0.0f32, .Floor => 1.0f32, .Left => 2.0f32, .Right => 3.0f32 } }
+
+/// The window is in the middle of its wall.
+priv fn space(room: [f32]) -> sunreel.Space {
+    sunreel.Space { wide: room[3], high: room[5], deep: room[4], from: (room[4] - room[0]) * 0.5f32, to: (room[4] + room[0]) * 0.5f32, sill: room[2], top: room[2] + room[1] }
+}
+
+/// Writes height and azimuth of the sun in degrees.
+@export("sunreel_sun")
+pub fn sunreel_sun(days: f64, latitude: f64, longitude: f64, mut out: [f64]) -> u32 {
+    if out.len() != 2u64 { return 0u32 }
+    let s = sunreel.sun_at(days, latitude, longitude)
+    out[0] = s.height
+    out[1] = s.azimuth
+    1u32
+}
+
+/// Where a picture of this shape (width by height) is best at one moment: writes the surface, its width and its height.
+/// Returns 0 if the sun can draw it nowhere.
+@export("sunreel_best")
+pub fn sunreel_best(room: [f32], place: [f64], days: f64, shape: f32, mut out: [f32]) -> u32 {
+    if room.len() != 6u64 || place.len() != 3u64 || out.len() != 3u64 { return 0u32 }
+    let to_sun = sunreel.sun_at(days, place[0], place[1]).seen_from(place[2])
+    let most: f32 = 0.0f32
+    for k in 0..4u64 {
+        let .Some(p) = space(room).fit(to_sun, shape, SIDES[k]) else { continue }
+        // A wall is easier to read than the floor.
+        let score = p.half_h * (if p.on == .Floor { 0.35f32 } else { 1.0f32 })
+        if score > most {
+            most = score
+            out[0] = number_of(p.on)
+            out[1] = p.half_w * 2.0f32
+            out[2] = p.half_h * 2.0f32
+        }
+    }
+    if most > 0.0f32 { 1u32 } else { 0u32 }
+}
+
+/// Works out a screen. `pictures` holds `pw` x `ph` bytes for each moment. `wish` is pitch and row, 1 to scatter light
+/// between the pictures, and the least and the largest gap. Returns what the others want as `held`, or 0.
+@export("sunreel_design")
+pub fn sunreel_design(room: [f32], place: [f64], moments: [f64], pw: u32, ph: u32, pictures: [u8], wish: [f32]) -> u64 {
+    if room.len() != 6u64 || place.len() != 3u64 || wish.len() != 5u64 || moments.len() == 0u64 || pw == 0u32 || ph == 0u32 || pictures.len() != (pw * ph).to_u64() * moments.len() { return 0u64 }
+    let all: Vec<sunreel.Moment> = []
+    let days: Vec<f64> = []
+    for k in 0..moments.len() {
+        all.push(sunreel.Moment { to_sun: sunreel.sun_at(moments[k], place[0], place[1]).seen_from(place[2]), picture: k.to_u32() })
+        days.push(moments[k])
+    }
+    let p = sunreel.Pictures { w: pw, h: ph, px: Vec.with_capacity(pictures.len()) }
+    for i in 0..pictures.len() { p.px.push(pictures[i]) }
+    let .Some(s) = space(room).screen(all, p, sunreel.Wish { pitch: wish[0], row: wish[1], scatter: wish[2] > 0.5f32, thin: wish[3], thick: wish[4] }) else { return 0u64 }
+    std.hot.box_new(move Held { screen: s, moments: days, latitude: place[0], longitude: place[1], facing: place[2] })
+}
+
+@export("sunreel_close")
+pub fn sunreel_close(held: u64) { let _ = std.hot.try_box_take<Held>(held) }
+
+/// Writes gap, slit, pitch, how many minutes the light of a slit needs for its own width, and for each picture its
+/// surface, width, height and the middle (x into the room, y up, z to the right as seen from outside).
+@export("sunreel_facts")
+pub fn sunreel_facts(held: u64, mut out: [f32]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let v: Vec<f32> = [h.screen.gap, h.screen.slit, h.screen.pitch]
+    // How far the light moves between the sheets in a minute, at the first picture.
+    let a = sunreel.shift(sunreel.sun_at(h.moments[0], h.latitude, h.longitude).seen_from(h.facing), h.screen.is_flat).0
+    let b = sunreel.shift(sunreel.sun_at(h.moments[0] + 1.0 / 1440.0, h.latitude, h.longitude).seen_from(h.facing), h.screen.is_flat).0
+    v.push(h.screen.slit / std.f32.max(std.f32.abs(b - a) * h.screen.gap, 1e-9f32))
+    for k in 0..h.screen.places.len() {
+        let p = h.screen.places[k]
+        v.push(number_of(p.on))
+        v.push(p.half_w * 2.0f32)
+        v.push(p.half_h * 2.0f32)
+        v.push(p.middle.x)
+        v.push(p.middle.y)
+        v.push(p.middle.z)
+    }
+    let n = std.num.min(v.len(), out.len())
+    for i in 0..n { out[i] = v[i] }
+    let _ = std.hot.try_box_put<Held>(held, move h)
+    n.to_u32()
+}
+
+/// Writes a sheet as a file into `out` if it fits, and returns how long it is. `which` is 0 for the outer sheet and 1
+/// for the inner one, `kind` is 0 for SVG and 1 for DXF.
+@export("sunreel_sheet")
+pub fn sunreel_sheet(held: u64, which: u32, kind: u32, mut out: [u8]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let sheet = if which == 0u32 { h.screen.outer() } else { h.screen.inner_sheet() }
+    let bytes = if kind == 1u32 { sheet.dxf() } else { sheet.svg(if which == 0u32 { "Sunreel, outer sheet" } else { "Sunreel, inner sheet" }) }
+    if bytes.len() <= out.len() { for i in 0..bytes.len() { out[i] = bytes[i] } }
+    let _ = std.hot.try_box_put<Held>(held, move h)
+    bytes.len().to_u32()
+}
+
+/// When a picture comes back `after` days later: writes how many minutes later, how many metres higher and what part of
+/// it. Returns 0 if it does not.
+@export("sunreel_again")
+pub fn sunreel_again(held: u64, which: u32, after: i32, mut out: [f32]) -> u32 {
+    let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let answer: u32 = 0u32
+    if which.to_u64() < h.moments.len() && out.len() == 3u64 {
+        if h.screen.again(which.to_u64(), h.moments[which.to_u64()], after, h.latitude, h.longitude, h.facing) is .Some(a) {
+            out[0] = a.later
+            out[1] = a.higher
+            out[2] = a.whole
+            answer = 1u32
+        }
+    }
+    let _ = std.hot.try_box_put<Held>(held, move h)
+    answer
+}
+
+const LOOKS: u32 = 24u32
+
+/// Paints what the sun draws on a surface at a moment, one byte per pixel, as someone in the room sees it. 255 is all
+/// the light that the slits can let through. Without the light that bounces around in the room.
+@export("sunreel_light")
+pub fn sunreel_light(held: u64, days: f64, on: u32, w: u32, h: u32, mut out: [u8]) -> u32 {
+    let .Some(k) = std.hot.try_box_take<Held>(held) else { return 0u32 }
+    let answer: u32 = 0u32
+    if on < 4u32 && w > 0u32 && h > 0u32 && out.len() == (w * h).to_u64() {
+        answer = 1u32
+        let to_sun = sunreel.sun_at(days, k.latitude, k.longitude).seen_from(k.facing)
+        for i in 0..out.len() { out[i] = 0u8 }
+        if to_sun.x < -0.01f32 && to_sun.y > 0.0f32 { paint(k.screen, to_sun, SIDES[on.to_u64()], w, h, mut out) }
+    }
+    let _ = std.hot.try_box_put<Held>(held, move k)
+    answer
+}
+
+priv fn paint(s: view sunreel.Screen, to_sun: math.Vec3, on: sunreel.Surface, w: u32, h: u32, mut out: [u8]) {
+    let field: Vec<f32> = []
+    s.field(to_sun, mut field)
+    // Points spread over the disc of the sun. It is what blurs the slits into a picture.
+    let side = math.Vec3.Y.cross(to_sun).normalize_or_zero()
+    let up = to_sun.cross(side)
+    let rays: Vec<math.Vec3> = []
+    for j in 0..LOOKS {
+        let r = std.f32.sqrt((j.to_f32() + 0.5f32) / LOOKS.to_f32()) * sunreel.SUN_RADIUS
+        let t = std.f32.sin_cos(j.to_f32() * 2.3999632f32)
+        rays.push(to_sun.add(side.scale(r * t.1)).add(up.scale(r * t.0)))
+    }
+    let room = s.space
+    for y in 0..h {
+        for x in 0..w {
+            let a = (x.to_f32() + 0.5f32) / w.to_f32()
+            let b = 1.0f32 - (y.to_f32() + 0.5f32) / h.to_f32()
+            let q = match on {
+                .Back => math.Vec3.new(room.wide, room.high * b, room.deep * a),
+                .Floor => math.Vec3.new(room.wide * b, 0.0f32, room.deep * a),
+                .Left => math.Vec3.new(room.wide * a, room.high * b, 0.0f32),
+                .Right => math.Vec3.new(room.wide * (1.0f32 - a), room.high * b, room.deep),
+            }
+            let got: f32 = 0.0f32
+            for j in 0..rays.len() {
+                let (wy, wz) = sunreel.came_from(q, rays[j])
+                if !room.is_open(wy, wz, rays[j], 0.0f32) { continue }
+                let (c, r) = s.cell(wy, wz, to_sun)
+                got = got + between(field, s.columns.to_i32(), s.rows.to_i32(), c, r)
+            }
+            out[(y * w + x).to_u64()] = (std.f32.clamp(got / LOOKS.to_f32(), 0.0f32, 1.0f32) * 255.0f32 + 0.5f32).to_u8()
+        }
+    }
+}
+
+/// The field between its cells. Nothing comes from beside it.
+priv fn between(field: [f32], columns: i32, rows: i32, c: f32, r: f32) -> f32 {
+    let c0 = std.f32.floor(c)
+    let r0 = std.f32.floor(r)
+    let sum: f32 = 0.0f32
+    for k in 0i32..4i32 {
+        let i = c0.to_i32() + k % 2
+        let j = r0.to_i32() + k / 2
+        if i < 0 || j < 0 || i >= columns || j >= rows { continue }
+        let part = (if k % 2 == 0 { 1.0f32 - (c - c0) } else { c - c0 }) * (if k / 2 == 0 { 1.0f32 - (r - r0) } else { r - r0 })
+        sum = sum + part * field[(j * columns + i).to_u64()]
+    }
+    sum
+}
+
+pub fn root() {}

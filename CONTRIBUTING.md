@@ -9,8 +9,8 @@ review. It can take a while, and some things will be declined. If they are, you 
 
 - **Build one.** Nobody has made a full-size window from these files yet. Cut or print a small piece, hold it into the
   sun and show what happens. A photo and the measurements are worth more than any code, also if it does not work.
-- **Use it from other languages.** The calculation in `packages/sunreel` needs only mathematics and no graphics. A
-  small package for JavaScript would let anybody use it in their own page or program.
+- **Build something with it.** The package in `js` brings the calculation to any page or program. Tell us what is missing
+  when you use it.
 - **Real sheets.** The sheets are taken as infinitely thin, and light does not bend at the slits. Material thickness and
   the width of a laser cut are missing too.
 - **Other computers.** The scripts only know Macs with an Apple chip. Blood exists for Linux and Windows as well.
@@ -48,6 +48,8 @@ changes nothing else on your computer.
 tools/setup.sh
 tools/blood.sh test --release
 tools/web.sh
+tools/js.sh
+node --test js/test.mjs
 ```
 
 All tests have to pass. If you change what the sun or the sheets do, add a test that fails without your change.

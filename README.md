@@ -60,11 +60,24 @@ let .Some(screen) = window.screen([sunreel.Moment { to_sun: to_sun, picture: 0u3
 let file = screen.inner_sheet().svg("My window")
 ```
 
+## In JavaScript
+
+```js
+const screen = design({ place, window, pictures: [{ at: new Date("2027-02-14T17:00+02:00"), image }] });
+const file = screen.inner.svg();
+```
+
+The package in [js](js) holds the calculation without the drawing, for browsers and Node. `tools/js.sh` puts it together
+in `build/js`, and `node --test js/test.mjs` tests it.
+
+## What is where
+
 | Folder | What it does |
 |---|---|
 | `packages/sunreel` | The sun, the two sheets, their files, and the light that bounces through the room. |
 | `packages/room` | The room, its furniture and the drawing. |
 | `examples/web`, `web` | The page. `engrave.mjs` prints its pictures as grain, `figures.mjs` moves them. |
+| `examples/js`, `js` | The package for JavaScript. |
 | `examples/proof` | Draws the wall with nothing but exact rays, to check the live room against. |
 
 ## What was checked
@@ -75,6 +88,8 @@ let file = screen.inner_sheet().svg("My window")
 - As much light arrives in the room as comes through the screen, and bounces neither lose nor add any.
 - The live wall was compared with exact rays at three moments. The likeness (correlation) was 0.94 to
   0.96. The rest is the bounced light, the armchair and the way the picture is brightened, which exact rays leave out.
+- The files of the JavaScript package were checked on their own: rays sent through nothing but the holes of both SVG files
+  draw the pictures with a likeness of 0.96, neither mirrored nor mixed up.
 
 ## Limits
 

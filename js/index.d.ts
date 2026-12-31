@@ -1,0 +1,94 @@
+/** Degrees to the north and to the east. */
+export interface Place { latitude: number; longitude: number }
+
+/** The opening that the sheets fill, in metres. It is in the middle of its wall, and the wall is taken as 25 cm thick. */
+export interface Window {
+  width: number;
+  height: number;
+  /** From the floor to the lower edge. 0.9 if left out. */
+  sill?: number;
+  /** Where the window looks, in degrees from north over east: 90 is east, 180 south, 270 west. */
+  facing: number;
+}
+
+/** The room behind the window, in metres. */
+export interface Room {
+  /** From the window to the wall opposite. 4 if left out. */
+  depth?: number;
+  width?: number;
+  height?: number;
+}
+
+export interface Where { place: Place; window: Window; room?: Room }
+
+/** The wall opposite the window, the floor, or the walls to the left and right as seen when looking in from outside. */
+export type Surface = "back" | "floor" | "left" | "right";
+
+/** Light is 255 and dark is 0, row by row from the top left. */
+export interface Grey { width: number; height: number; data: Uint8Array }
+
+/** One value for each pixel, or red, green, blue and alpha as in the `ImageData` of a canvas. */
+export interface Picture { width: number; height: number; data: ArrayLike<number> }
+
+/** Where the sun stands: degrees above the horizon, and degrees from north over east. */
+export function sunAt(at: Date, place: Place): { height: number; azimuth: number };
+
+export interface SunHour {
+  at: Date;
+  on: Surface;
+  /** How large a picture can be there, in metres. */
+  width: number;
+  height: number;
+}
+
+/** Looks through a day: when can the sun draw a picture in this room, where, and how large? */
+export function sunHours(options: Where & {
+  from: Date;
+  /** 24 if left out. */
+  hours?: number;
+  /** Minutes from one look to the next. 10 if left out. */
+  every?: number;
+  /** Width by height of the picture. 1.5 if left out. */
+  shape?: number;
+}): SunHour[];
+
+export interface DesignOptions extends Where {
+  /** 1 to 60 pictures of the same size, and when the sun should draw each. */
+  pictures: { at: Date; image: Picture }[];
+  /** Metres from one slit to the next. The pictures show nothing finer. If left out, the finest of 0.016, 0.024 and 0.032 that works. */
+  pitch?: number;
+  /** Metres from one row of the inner sheet to the next. 0.008 if left out. */
+  row?: number;
+  /** Fills the time between the pictures with patches of light, as under a tree. True if left out. */
+  scatter?: boolean;
+  /** The least and the largest distance between the sheets in metres. [0.008, 0.12] if left out. */
+  gap?: [number, number];
+}
+
+/** Works out the two sheets that make the sun draw these pictures. Throws an error that says why if it is not possible. */
+export function design(options: DesignOptions): Design;
+
+/** A sheet as seen from outside, in millimetres and real size. */
+export interface Sheet { svg(): string; dxf(): string }
+
+export interface Design {
+  /** How far the sheets are apart, how wide a slit is, and how far it is to the next one, in metres. */
+  readonly gap: number;
+  readonly slit: number;
+  readonly pitch: number;
+  /** The size of both sheets in metres. */
+  readonly width: number;
+  readonly height: number;
+  /** How many minutes the light needs to move by the width of a slit. That is about how long a picture stays. */
+  readonly minutes: number;
+  /** Where each picture lands. `middle` is x into the room, y up and z to the right as seen from outside, in metres. */
+  readonly pictures: { at: Date; on: Surface; width: number; height: number; middle: { x: number; y: number; z: number } }[];
+  /** The sheet with the slits. */
+  readonly outer: Sheet;
+  /** The sheet with the pictures. It hangs `gap` behind the outer one. */
+  readonly inner: Sheet;
+  /** What the sun draws on a surface at a moment, as someone in the room sees it. Without light that bounces around. */
+  light(at: Date, options?: { on?: Surface; width?: number }): Grey;
+  /** When a picture comes back some days later, how many metres higher it lands and which part of it does, or null. */
+  again(picture: number, days: number): { at: Date; higher: number; whole: number } | null;
+}
