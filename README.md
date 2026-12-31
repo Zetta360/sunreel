@@ -1,16 +1,19 @@
+<a href="https://zetta360.github.io/sunreel/"><img src="docs/page.jpg" alt="Sunreel: the sun writes HELLO on the wall of a dark room, simulated. Beside it the words, and the day as a curve."></a>
+
 # Sunreel
 
-Tell the sun what to draw on your wall, and at what time.
+**Tell the sun what to draw on your wall, and at what time.** Two dark sheets in the window do the rest.
+
+**[Open it in the browser ↗](https://zetta360.github.io/sunreel/)**
 
 You write a word, draw a small film, or choose a clock. Sunreel works out two sheets with narrow slits for your window.
-At 11:20 the sun writes HELLO on the wall behind the room, an hour later SUN, and in between there are only patches of
+At 11:30 the sun writes HELLO on the wall behind the room, an hour later SUN, and in between there are only patches of
 light, as under a tree. There is no projector and no power. The page shows it live in a room, with beams in the air and
 light that bounces off walls and floor, and gives you both sheets as files for a cutter or a printer.
 
-**[Try it in the browser](https://zetta360.github.io/sunreel/)**
+![Two words woven into one sheet of strips. Where the light falls, only HELLO is left.](docs/sheet.png)
 
-![The sun writes HELLO on a wall, simulated](docs/hello.jpg)
-![A bird of sunlight, simulated](docs/bird.jpg)
+*Two words in one sheet. Where the light falls through the slits, only one of them is left.*
 
 Written in [Blood](https://github.com/anomalyco/blood) with the engine [Fletch](https://github.com/jonathanperis/fletch).
 
@@ -23,6 +26,10 @@ Written in [Blood](https://github.com/anomalyco/blood) with the engine [Fletch](
 - The sun is a disc and not a point. At 4 metres it blurs everything by about 4 centimetres. That melts the slits into
   a smooth picture, and it is also why small print does not work.
 - On other days the pictures come back at a slightly different minute and height. The page works out how much.
+
+![The sun at the same hour of every day of the year draws a figure eight, one for each hour.](docs/year.png)
+
+*The sun at 11:30 of every day of a year in Bucharest, and faintly at the other hours of the day. The picture comes on the days in yellow.*
 
 The idea of layers that cast several pictures is not new. Baran and others built small ones, tried them in the sun and
 suggested windows like this in [Manufacturing Layered Attenuators for Multiple Prescribed Shadow
@@ -57,7 +64,7 @@ let file = screen.inner_sheet().svg("My window")
 |---|---|
 | `packages/sunreel` | The sun, the two sheets, their files, and the light that bounces through the room. |
 | `packages/room` | The room, its furniture and the drawing. |
-| `examples/web`, `web` | The page. |
+| `examples/web`, `web` | The page. `engrave.mjs` prints its pictures as grain, `figures.mjs` moves them. |
 | `examples/proof` | Draws the wall with nothing but exact rays, to check the live room against. |
 
 ## What was checked
@@ -78,10 +85,11 @@ let file = screen.inner_sheet().svg("My window")
 - It takes a clear sky. In summer a high sun only reaches the floor through a window that looks south.
 - More pictures mean narrower slits and less light, and the sheets must be lined up more exactly.
 - The room is a box with some furniture, not yours. Furniture is not counted when the pictures are placed.
-- Tried in Chrome with WebGPU and WebGL 2 on a Mac, and in Safari in the simulator of an iPad. Firefox and slower devices
+- Tried in Chrome with WebGPU and WebGL 2 on a Mac, and in Safari in the simulators of an iPad and an iPhone. Firefox and slower devices
   have not been tried.
 
 ## Licence
 
 [MIT](LICENSE). The finished page contains parts of Blood and Fletch, which are MIT as well. Their notices are in
-[licences](licences), and `tools/web.sh` puts them next to the page as `licences.txt`.
+[licences](licences), and `tools/web.sh` puts them next to the page as `licences.txt`. The letters are a reduced copy of
+IBM Plex Mono under the SIL Open Font License, made with `tools/font.py`.

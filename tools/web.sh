@@ -11,9 +11,10 @@ mkdir -p "$out"
 bridges=("$root"/.blood/pkgs/*/web/bridge.mjs)
 [ ${#bridges[@]} = 1 ] || { echo "More than one Fletch in .blood. Delete .blood and try again." >&2; exit 1; }
 cp "$(dirname "${bridges[0]}")"/{bridge,webgl2,wgsl}.mjs "$root"/web/* "$root/docs/preview.jpg" "$out/"
-# Parts of Blood and Fletch are in the page, and their licences ask for these notices.
+# Parts of Blood, Fletch and a font are in the page, and their licences ask for these notices.
 { echo "Sunreel"; echo; cat "$root/LICENSE"
   printf '\n\n==== Fletch ====\n\n'; cat "$root/licences/fletch.txt"
   printf '\n\n==== Blood, with the notices of what it took from others ====\n\n'; cat "$root/licences/blood.txt"
+  printf '\n\n==== The font, IBM Plex Mono ====\n\n'; cat "$root/licences/font.txt"
 } > "$out/licences.txt"
 echo "Now serve build, for example: python3 -m http.server --bind 127.0.0.1 --directory build"

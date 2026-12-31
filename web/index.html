@@ -12,73 +12,178 @@
 <meta property="og:image" content="https://zetta360.github.io/sunreel/preview.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A bird of sunlight on the wall of a room, simulated">
+<meta property="og:image:alt" content="The page: the sun writes HELLO on the wall of a dark room, simulated">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#14100c">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2324190f'/%3E%3Cg fill='%23ffcf8a'%3E%3Ccircle cx='16' cy='16' r='6'/%3E%3Cpath d='M15 3h2v5h-2zM15 24h2v5h-2zM3 15h5v2H3zM24 15h5v2h-5z'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="theme-color" content="#0a0908">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230a0908'/%3E%3Cg fill='%23ffb020'%3E%3Ccircle cx='16' cy='16' r='6'/%3E%3Cpath d='M15 3h2v5h-2zM15 24h2v5h-2zM3 15h5v2H3zM24 15h5v2h-5z'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="mono-400.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="page.css">
 <link rel="modulepreload" href="viewer.mjs">
 <script type="module" src="page.mjs"></script>
 </head>
 <body>
-<canvas id="view" tabindex="0" aria-label="The room. Drag to look around, or use the arrow keys."></canvas>
-<header>
-  <h1>Sunreel</h1>
-  <p>Tell the sun what to draw on your wall, and at what time.</p>
-</header>
+<a class="skip" href="#maker">skip to the maker</a>
+<i class="path" aria-hidden="true"><b></b></i>
+<nav aria-label="Links"><a href="https://github.com/Zetta360/sunreel">source <span aria-hidden="true">↗</span></a></nav>
 
-<section id="maker" aria-label="What the sun draws">
-  <div class="tabs" role="radiogroup" aria-label="What should the sun draw?">
-    <label><input type="radio" name="kind" value="words" checked><span>Words</span></label>
-    <label><input type="radio" name="kind" value="draw"><span>Drawing</span></label>
-    <label><input type="radio" name="kind" value="clock"><span>Clock</span></label>
-    <label><input type="radio" name="kind" value="bird"><span>Bird</span></label>
+<main>
+<section id="hero">
+  <div id="stage">
+    <canvas id="view" tabindex="0" aria-label="The room. Drag to look around, or use the arrow keys."></canvas>
+    <div id="day" role="group" aria-label="Time of day">
+      <button id="play" type="button" aria-label="Play the day"></button>
+      <output id="now" for="time"></output>
+      <div class="track"><canvas id="arc" aria-hidden="true"></canvas><input id="time" type="range" min="0" max="1439" step="0.25" aria-label="Time of day"><div id="marks"></div></div>
+    </div>
   </div>
-  <div data-for="words">
-    <label for="text">One word or line for each hour</label>
-    <textarea id="text" rows="3" maxlength="120" spellcheck="false">HELLO
+  <div id="maker">
+    <h1><svg class="logo" viewBox="-118 0 473 100" role="img" aria-label="Sunreel"><defs><mask id="slits" maskUnits="userSpaceOnUse" x="0" y="0" width="355" height="100"><path fill="#fff" d="M0 0h6.20v100h-6.20zM6 0h6.20v100h-6.20zM12 0h6.20v100h-6.20zM18 0h6.20v100h-6.20zM24 0h6.20v100h-6.20zM30 0h6.20v100h-6.20zM36 0h6.20v100h-6.20zM42 0h6.20v100h-6.20zM48 0h6.20v100h-6.20zM54 0h6.20v100h-6.20zM60 0h6.20v100h-6.20zM66 0h6.20v100h-6.20zM72 0h6.20v100h-6.20zM78 0h6.20v100h-6.20zM84 0h6.20v100h-6.20zM90 0h6.20v100h-6.20zM96 0h6.20v100h-6.20zM102 0h6.20v100h-6.20zM108 0h6.20v100h-6.20zM114 0h6.20v100h-6.20zM120 0h6.20v100h-6.20zM126 0h6.20v100h-6.20zM132 0h6.20v100h-6.20zM138 0h6.20v100h-6.20zM144 0h6.20v100h-6.20zM150 0h6.20v100h-6.20zM156 0h6.20v100h-6.20zM162 0h6.20v100h-6.20zM168 0h6.20v100h-6.20zM174 0h6.20v100h-6.20zM180 0h5.95v100h-5.95zM186 0h5.84v100h-5.84zM192 0h5.73v100h-5.73zM198 0h5.61v100h-5.61zM204 0h5.50v100h-5.50zM210 0h5.38v100h-5.38zM216 0h5.27v100h-5.27zM222 0h5.16v100h-5.16zM228 0h5.04v100h-5.04zM234 0h4.93v100h-4.93zM240 0h4.82v100h-4.82zM246 0h4.70v100h-4.70zM252 0h4.59v100h-4.59zM258 0h4.48v100h-4.48zM264 0h4.36v100h-4.36zM270 0h4.25v100h-4.25zM276 0h4.14v100h-4.14zM282 0h4.02v100h-4.02zM288 0h3.91v100h-3.91zM294 0h3.79v100h-3.79zM300 0h3.68v100h-3.68zM306 0h3.57v100h-3.57zM312 0h3.45v100h-3.45zM318 0h3.34v100h-3.34zM324 0h3.23v100h-3.23zM330 0h3.11v100h-3.11zM336 0h3.00v100h-3.00zM342 0h2.89v100h-2.89zM348 0h2.77v100h-2.77zM354 0h2.66v100h-2.66z"/></mask><clipPath id="disc"><circle cx="-66" cy="50" r="50"/></clipPath></defs><g clip-path="url(#disc)"><rect x="-116.0" y="0" width="5.5" height="100"/><rect x="-99.2" y="0" width="7.5" height="100"/><rect x="-82.4" y="0" width="9.5" height="100"/><rect x="-65.6" y="0" width="11.5" height="100"/><rect x="-48.8" y="0" width="13.5" height="100"/><rect x="-32.0" y="0" width="16" height="100"/></g><g mask="url(#slits)" fill-rule="evenodd"><path transform="translate(0 0)" d="M9 0H37L46 9V30H29V17H17V39L38 45L46 54V91L37 100H9L0 91V70H17V83H29V59L8 53L0 45V9Z"/><path transform="translate(54 0)" d="M0 0H17V83H29V0H46V91L37 100H9L0 91Z"/><path transform="translate(108 0)" d="M0 0H15L29 48V0H46V100H31L17 52V100H0Z"/><path transform="translate(162 0)" d="M0 0H37L46 9V46L38 54L46 62V100H29V63H17V100H0ZM17 17V46H29V17Z"/><path transform="translate(216 0)" d="M0 0H41V17H17V41H36V58H17V83H41V100H0Z"/><path transform="translate(265 0)" d="M0 0H41V17H17V41H36V58H17V83H41V100H0Z"/><path transform="translate(314 0)" d="M0 0H17V83H41V100H0Z"/></g></svg></h1>
+    <p class="lede">tell the <mark>SUN</mark> what to <mark>DRAW</mark> on your wall, and <mark>AT WHAT TIME</mark>. two dark sheets in the window do the rest. no projector. no power.</p>
+    <p class="hint"><em>a simulation.</em> nobody has built a full-size window yet.</p>
+    <div class="tabs" role="radiogroup" aria-label="What should the sun draw?">
+      <label><input type="radio" name="kind" value="words" checked><span>words</span></label>
+      <label><input type="radio" name="kind" value="draw"><span>drawing</span></label>
+      <label><input type="radio" name="kind" value="clock"><span>clock</span></label>
+      <label><input type="radio" name="kind" value="bird"><span>bird</span></label>
+    </div>
+    <div data-for="words">
+      <label for="text">one word or line for each hour. <span class="do">type yours.</span></label>
+      <textarea id="text" rows="2" maxlength="120" spellcheck="false">HELLO
 SUN</textarea>
+    </div>
+    <div data-for="draw" hidden>
+      <p class="hint">draw with light. add pictures and it becomes a film. <span class="do">draw here.</span></p>
+      <div class="pad"><canvas id="pad" width="192" height="128" aria-label="Drawing pad"></canvas>
+      <div><div id="frames" class="frames"></div>
+      <div class="row"><button id="add" type="button">add picture</button><button id="wipe" type="button">clear</button><button id="drop" type="button">remove</button><label class="file button">load<input id="file" type="file" accept="image/*"></label></div></div></div>
+    </div>
+    <div data-for="clock" hidden><p class="hint">the sun writes the time on your wall, a new one every ten minutes. <span id="span"></span> later the slits repeat, and the times would be wrong.</p></div>
+    <div data-for="bird" hidden><p class="hint">a bird that beats its wings once every half hour. <span class="do">play the day.</span></p></div>
+    <button id="where" type="button" class="where" popovertarget="place"><span id="place-now"></span> <span class="link">change</span></button>
+    <div class="go"><button id="build" type="button" class="main">get the two sheets</button></div>
+    <p id="note" role="status">setting up the room…</p>
   </div>
-  <div data-for="draw" hidden>
-    <p class="hint">Draw with light. Add pictures and it becomes a film.</p>
-    <canvas id="pad" width="192" height="128" aria-label="Drawing pad"></canvas>
-    <div id="frames" class="frames"></div>
-    <div class="row"><button id="add" type="button">Add picture</button><button id="wipe" type="button">Clear</button><button id="drop" type="button">Remove</button><label class="file button">Load<input id="file" type="file" accept="image/*"></label></div>
-  </div>
-  <div data-for="clock" hidden><p class="hint">The sun writes the time on your wall, a new one every ten minutes. <span id="span"></span></p></div>
-  <div data-for="bird" hidden><p class="hint">A bird that beats its wings once every half hour. Play the day to see it fly.</p></div>
-  <button id="where" type="button" class="where" popovertarget="place"><span id="place-now"></span> <span>Change</span></button>
-  <button id="build" type="button" class="main">Get the two sheets</button>
 </section>
 
-<section id="day" aria-label="Time of day">
-  <button id="play" type="button" aria-label="Play the day"></button>
-  <output id="now" for="time"></output>
-  <div class="track"><canvas id="arc" aria-hidden="true"></canvas><input id="time" type="range" min="0" max="1439" step="0.25" aria-label="Time of day"><div id="marks"></div></div>
+<section class="part" aria-labelledby="t-cut">
+  <header><h2 id="t-cut">two sheets</h2>
+    <p>the outer sheet has slits. the inner one, a finger behind it, holds the pictures.</p>
+    <p><strong>where the sun stands</strong> decides which strip its light meets.</p></header>
+  <div class="show">
+    <div class="line"><p>seen from above. five letters, one after another, in one afternoon. <span class="do">drag the sun.</span></p><button class="link" type="button" data-play="cut">pause</button></div>
+    <div class="plate tall"><canvas id="cut" tabindex="0" role="img" aria-label="The sun shines through two sheets with slits. Depending on where it stands a different letter lights up on the wall. Arrow keys move the sun."></canvas>
+      <span class="tag" style="left:3%;top:4%">sun</span><span class="tag" style="left:42%;top:4%;translate:-115% 0">slits</span><span class="tag under" id="tag-inner">pictures</span><span class="tag" style="right:3%;top:4%">your wall</span></div>
+    <p class="spell" id="cut-word" aria-hidden="true"></p>
+    <p class="hint">drawn much thicker than it is. in your window the sheets are <span class="gap">14 mm</span> apart, with a slit of <span class="slit">1.2 mm</span> every <span class="pitch">16 mm</span>.</p>
+  </div>
 </section>
+
+<section class="part broad" aria-labelledby="t-lens">
+  <header><h2 id="t-lens">one sheet, every picture</h2>
+    <p>cut each picture into strips. lay them side by side. it looks like noise.</p>
+    <p>the slits pick <strong>one picture</strong> out of it, and the sun moves on to the next.</p></header>
+  <div class="show">
+    <div class="line"><div class="tabs" role="radiogroup" aria-label="Which sheet?"><label><input type="radio" name="sheet" value="birds" checked><span>flock</span></label><label><input type="radio" name="sheet" value="yours"><span>yours</span></label></div><button class="link" type="button" data-play="lens">pause</button></div>
+    <p><span id="lens-what">twelve pictures of a wing beat in one sheet.</span> <span class="do">move the sun across.</span></p>
+    <div class="plate"><canvas id="lens" tabindex="0" role="img" aria-label="A sheet with all pictures woven into each other. A round light shows one of them at a time. Arrow keys move the light."></canvas></div>
+    <p class="hint"><output id="lens-now"></output></p>
+  </div>
+</section>
+
+<section class="part" aria-labelledby="t-eight">
+  <header><h2 id="t-eight">same hour, other days</h2>
+    <p>at the same time of day the sun draws a figure eight through the year.</p>
+    <p>your picture needs the sun in <strong>one place</strong>, so it has its season: <em id="eight-good">some days</em>.</p></header>
+  <div class="show">
+    <div class="line"><p>the sun at <strong id="eight-time">11:20</strong>, every day for a year. <span class="do">drag through the days.</span></p></div>
+    <div class="plate tall"><canvas id="eight" role="img" aria-label="The place of the sun in the sky at the same hour of every day of a year. Days on which the picture comes are lit."></canvas></div>
+    <input id="year" class="slide" type="range" min="0" max="364" step="1" value="0" aria-label="Day of the year">
+    <p class="say" aria-live="polite"><mark id="eight-day">today</mark> <span id="eight-says">the day it is made for.</span></p>
+  </div>
+</section>
+
+<section class="part" aria-labelledby="t-true">
+  <header><h2 id="t-true">is it true?</h2>
+    <p>a pretty room proves nothing. so the wall was drawn a second time with <strong>exact rays</strong> alone, 2,500 for each point.</p>
+    <p><a href="https://github.com/Zetta360/sunreel#what-was-checked">what was checked <span aria-hidden="true">↗</span></a></p></header>
+  <div class="show">
+    <table class="bars"><thead><tr><th colspan="2">live wall against exact rays</th><th>likeness</th></tr></thead><tbody>
+      <tr><td>first moment</td><td><i style="--v:.96"></i></td><td>0.96</td></tr>
+      <tr><td>second moment</td><td><i style="--v:.94"></i></td><td>0.94</td></tr>
+      <tr><td>third moment</td><td><i style="--v:.95"></i></td><td>0.95</td></tr></tbody></table>
+    <dl class="facts"><div><dt>0.03°</dt><dd>is how far the sun is from where a reference calculation puts it, at most.</dd></div>
+      <div><dt>0.53°</dt><dd>is how wide the sun is. it melts the slits into a picture, and it makes small print impossible.</dd></div>
+      <div><dt class="none">0</dt><dd>windows built so far. the thickness of the sheets and the bending of light are not counted.</dd></div></dl>
+    <p>the idea is older than this page. <a href="https://cs.dartmouth.edu/~wjarosz/publications/baran12manufacturing.html">Baran and others <span aria-hidden="true">↗</span></a> built small sheets like these in 2012, and digital sundials use slits too.</p>
+  </div>
+</section>
+
+<section class="part blood" aria-labelledby="t-blood">
+  <header><h2 id="t-blood">written in blood</h2>
+    <p>the sun, the sheets, the files and every bounce of light are written in <a href="https://blood-lang.org">Blood <span aria-hidden="true">↗</span></a> and run in your browser.</p>
+    <p>the engine is <a href="https://github.com/jonathanperis/fletch">Fletch <span aria-hidden="true">↗</span></a>.</p></header>
+  <div class="show">
+    <div class="tabs" role="radiogroup" aria-label="Which code?"><label><input type="radio" name="code" value="ray" checked><span>one ray</span></label><label><input type="radio" name="code" value="sun"><span>the sun</span></label></div>
+    <div class="code ray"><p>does this ray get through both sheets? the check behind everything else.</p><pre tabindex="0"><code><b>pub</b> <b>fn</b> Screen.lets_through(s: <b>view</b> Screen, y: f32, z: f32, to_sun: math.Vec3) -&gt; f32 {
+    <b>if</b> !s.space.is_open(y, z, to_sun, 0.0f32) { <b>return</b> 0.0f32 }
+    <b>let</b> u = <b>if</b> s.is_flat { y - s.space.sill } <b>else</b> { z - s.space.from }
+    <b>let</b> v = <b>if</b> s.is_flat { z - s.space.from } <b>else</b> { y - s.space.sill }
+    <b>let</b> outer = u - shift(to_sun, s.is_flat).0 * s.gap
+    <b>let</b> part = outer / s.pitch - std.f32.floor(outer / s.pitch)
+    <mark>if part * s.pitch &gt; s.slit { return 0.0f32 }</mark>
+    <b>let</b> x = std.f32.floor(u / s.pitch * s.strips.to_f32()).to_i32()
+    <b>let</b> r = std.f32.floor(v / s.row).to_i32()
+    <b>if</b> x &lt; 0 || r &lt; 0 || x &gt;= (s.columns * s.strips).to_i32() || r &gt;= s.rows.to_i32() { <b>return</b> 0.0f32 }
+    s.inner[(r * (s.columns * s.strips).to_i32() + x).to_u64()].to_f32() / 255.0f32
+}</code></pre></div>
+    <div class="code sun"><p>where the sun stands in the room, and how much of it is left after the air.</p><pre tabindex="0"><code><b>pub</b> <b>fn</b> Sun.seen_from(s: Sun, facing: f64) -&gt; math.Vec3 {
+    <b>let</b> up = std.f64.sin_cos(rad(s.height))
+    <b>let</b> side = std.f64.sin_cos(rad(s.azimuth - facing))
+    math.Vec3.new((-up.1 * side.1).to_f32(), up.0.to_f32(), (-up.1 * side.0).to_f32())
+}
+
+<b>pub</b> <b>fn</b> Sun.strength(s: Sun) -&gt; math.Vec3 {
+    <b>let</b> high = std.f64.sin(rad(s.height)).to_f32()
+    <mark>let air = 1.0f32 / (std.f32.max(high, 0.0f32) + 0.06f32)</mark>
+    <b>let</b> there = std.f32.clamp(high / 0.02f32, 0.0f32, 1.0f32)
+    math.Vec3.new(std.f32.exp(-0.06f32 * air), std.f32.exp(-0.095f32 * air), std.f32.exp(-0.165f32 * air)).scale(34.0f32 * there)
+}</code></pre></div>
+  </div>
+</section>
+
+<section class="part" aria-labelledby="t-make">
+  <header><h2 id="t-make">make one</h2>
+    <p>small first. a sheet of card, a sunny wall and some patience.</p></header>
+  <ol class="show steps">
+    <li><b>cut</b><p>both sheets, from thin dark card or metal, or printed black on clear film. the files are in real size, SVG or DXF.</p></li>
+    <li><b>hold</b><p>them <span class="gap">14 mm</span> apart in the window. slits outside, pictures inside.</p></li>
+    <li><b>wait</b><p>for <mark class="when">11:20</mark></p></li>
+    <li class="last"><button type="button" class="main" id="build-too">get the two sheets</button></li>
+  </ol>
+</section>
+</main>
+
+<div class="set"><canvas id="set" aria-hidden="true"></canvas></div>
+<footer><p>made by <a href="https://www.zetta360.com">Zetta360</a></p><p><a href="https://github.com/Zetta360/sunreel">source</a> · <a href="licences.txt">licences</a></p></footer>
 
 <div id="place" popover>
-  <h2>Your window</h2>
-  <label>City <select id="city"></select></label>
-  <div class="two"><label>Latitude <input id="lat" type="number" min="-70" max="70" step="0.01"></label><label>Longitude <input id="lon" type="number" min="-180" max="180" step="0.01"></label></div>
-  <label>Day <input id="date" type="date"></label>
-  <label>It looks <b id="way"></b> <input id="facing" type="range" min="0" max="355" step="5"></label>
-  <label>First picture at <input id="first" type="time"></label>
-  <button id="auto" type="button">Find the best time</button>
-  <div class="two"><label>Width, m <input id="wide" type="number" min="0.6" max="4" step="0.1" value="2.8"></label><label>Height, m <input id="high" type="number" min="0.6" max="3" step="0.1" value="2.2"></label></div>
-  <div class="two"><label>From floor, m <input id="sill" type="number" min="0.1" max="1.5" step="0.1" value="0.4"></label><label>To the wall, m <input id="away" type="number" min="2" max="8" step="0.1" value="3.8"></label></div>
-  <label>Dust in the air <input id="haze" type="range" min="0" max="0.25" step="0.01" value="0.08"></label>
-  <p class="hint">Made by <a href="https://www.zetta360.com">Zetta360</a>. Simulated, in <a href="https://github.com/anomalyco/blood">Blood</a> with <a href="https://github.com/jonathanperis/fletch">Fletch</a>. <a href="https://github.com/Zetta360/sunreel">Source code</a>, <a href="licences.txt">licences</a>.</p>
+  <div class="bar"><h2>your window</h2><button type="button" popovertarget="place" popovertargetaction="hide">close</button></div>
+  <label>city <select id="city"></select></label>
+  <div class="two"><label>latitude <input id="lat" type="number" min="-70" max="70" step="0.01"></label><label>longitude <input id="lon" type="number" min="-180" max="180" step="0.01"></label></div>
+  <label>day <input id="date" type="date"></label>
+  <label>it looks <b id="way"></b> <input id="facing" type="range" min="0" max="355" step="5"></label>
+  <label>first picture at <input id="first" type="time"></label>
+  <button id="auto" type="button">find the best time</button>
+  <div class="two"><label>width, m <input id="wide" type="number" min="0.6" max="4" step="0.1" value="2.8"></label><label>height, m <input id="high" type="number" min="0.6" max="3" step="0.1" value="2.2"></label></div>
+  <div class="two"><label>from floor, m <input id="sill" type="number" min="0.1" max="1.5" step="0.1" value="0.4"></label><label>to the wall, m <input id="away" type="number" min="2" max="8" step="0.1" value="3.8"></label></div>
+  <label>dust in the air <input id="haze" type="range" min="0" max="0.25" step="0.01" value="0.08"></label>
 </div>
 
-<p id="note" role="status">Setting up the room…</p>
-
 <dialog id="sheets" aria-labelledby="sheets-title">
-  <form method="dialog"><button aria-label="Close" class="close">×</button></form>
-  <h2 id="sheets-title">The two sheets</h2>
+  <form method="dialog" class="bar"><h2 id="sheets-title">the two sheets</h2><button>close</button></form>
   <p id="sizes"></p>
   <canvas id="detail" aria-label="A piece of both sheets in real proportion"></canvas>
-  <p class="hint">A piece of both, seen from outside: slits of the outer sheet in blue, pictures on the inner sheet in light.</p>
+  <p class="hint">A piece of both, seen from outside: slits of the outer sheet in grey, pictures on the inner sheet in light.</p>
   <div class="files">
     <button data-sheet="0" data-kind="0">Outer sheet, SVG</button><button data-sheet="1" data-kind="0">Inner sheet, SVG</button>
     <button data-sheet="0" data-kind="1">Outer sheet, DXF</button><button data-sheet="1" data-kind="1">Inner sheet, DXF</button>
