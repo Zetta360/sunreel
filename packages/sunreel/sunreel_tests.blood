@@ -28,25 +28,35 @@ test "the sun stands where NASA says" {
     }
 }
 
-test "the short curve is the full calculation" {
-    // One of these has the leap second of 1 January 2017 in it.
-    for k in 0..40u32 {
-        let from = 6202.5 + k.to_f64() * 97.0
-        let c = sun_curve(from)
-        for i in 0..9u32 {
-            let x = i.to_f64() * 0.25 - 1.0
-            let days = from + (x + 1.0) * CURVE_DAYS * 0.5
-            let value: [f64; 2] = [0.0, 0.0]
-            for w in 0..2u64 {
-                let n: u64 = 6u64
-                while n > 0u64 { n = n - 1u64; value[w] = c[w * 6u64 + n] + (x - CURVE_AT[n]) * value[w] }
+test "the short curves are the full calculation" {
+    // All that the package for JavaScript can be asked for, from 1950 to 2099, with every leap second.
+    let year: u32 = 0u32
+    let c: [f64; 644] = [0.0; 644]
+    let leaped: u32 = 0u32
+    while year < 149u32 {
+        let from = -18264.0 + year.to_f64() * CURVE_DAYS * CURVES.to_f64()
+        sun_curves(from, mut c)
+        for k in 0..CURVES {
+            let day = from + k.to_f64() * CURVE_DAYS
+            if c[k * 14u64 + 13u64] < 1e8 { leaped = leaped + 1u32; assert c[k * 14u64 + 13u64] > day && c[k * 14u64 + 13u64] < day + CURVE_DAYS }
+            for i in 0..5u32 {
+                let x = i.to_f64() * 0.5 - 1.0
+                let value: [f64; 2] = [0.0, 0.0]
+                for w in 0..2u64 {
+                    let n: u64 = 6u64
+                    while n > 0u64 { n = n - 1u64; value[w] = c[k * 14u64 + w * 6u64 + n] + (x - CURVE_AT[n]) * value[w] }
+                }
+                let s = track(day + (x + 1.0) * CURVE_DAYS * 0.5, leaps(day))
+                let turn = value[0] - s.ahead
+                // On 1 January 1972 UTC itself has a small step, and a smooth curve goes through its middle.
+                let close = if day < TURN_FIRST && day + CURVE_DAYS > TURN_FIRST { 5e-6 } else { 3e-8 }
+                assert std.f64.abs(turn - 2.0 * std.f64.PI * std.f64.round(turn / (2.0 * std.f64.PI))) < close && std.f64.abs(value[1] - s.north) < 1e-8
+                assert std.f64.abs(c[k * 14u64 + 12u64] - s.far) < 0.002
             }
-            let s = track(days, leaps(from))
-            let turn = value[0] - s.ahead
-            assert std.f64.abs(turn - 2.0 * std.f64.PI * std.f64.round(turn / (2.0 * std.f64.PI))) < 1e-7 && std.f64.abs(value[1] - s.north) < 1e-7
         }
+        year = year + 1u32
     }
-    assert sun_curve(6202.5)[13] == 6209.5 && sun_curve(7000.0)[13] > 1e8
+    assert leaped == LEAPS.len().to_u32()
 }
 
 test "a window sees the sun on its own side" {

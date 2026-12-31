@@ -106,37 +106,116 @@ pub fn sun_at(days: f64, latitude: f64, longitude: f64) -> Sun {
     Sun { height: high + bent, azimuth: turn(deg(std.f64.atan2(east, north))) }
 }
 
-/// So many days share one short curve in `sun_curve`.
+/// So many days share one short curve in `sun_curves`.
 pub const CURVE_DAYS: f64 = 8.0
+/// So many curves are worked out at once, a little more than a year.
+pub const CURVES: u64 = 46u64
 /// Where in these days it is taken from the full calculation, from -1 to 1. Closest at the ends, so that it is good everywhere.
 const CURVE_AT: [f64; 6] = [-0.9659258262890683, -0.7071067811865476, -0.25881904510252074, 0.25881904510252074, 0.7071067811865476, 0.9659258262890683]
 
-/// The track of `CURVE_DAYS` days from `from` on as a short curve, for whoever needs the sun very often: six numbers for
-/// `ahead`, six for `north`, the distance, and the day in it on which UTC gets a second more, or a day far away.
-/// With x from -1 to 1 a curve is c0 + (x - x0) * (c1 + (x - x1) * (c2 + ...)), where x0, x1 ... are the `CURVE_AT`.
-pub fn sun_curve(from: f64) -> [f64; 14] {
-    let before = leaps(from)
-    let out: [f64; 14] = [0.0; 14]
-    let half = CURVE_DAYS * 0.5
-    let first: f64 = 0.0
-    for i in 0..6u64 {
-        let s = track(from + half + half * CURVE_AT[i], before)
-        if i == 0u64 { first = s.ahead }
-        // Without a jump by a whole turn.
-        out[i] = s.ahead - 2.0 * std.f64.PI * std.f64.round((s.ahead - first) / (2.0 * std.f64.PI))
-        out[i + 6u64] = s.north
-        out[12] = out[12] + s.far / 6.0
-    }
-    for k in 1..6u64 {
-        let i: u64 = 5u64
-        while i >= k {
-            for c in 0..2u64 { out[c * 6u64 + i] = (out[c * 6u64 + i] - out[c * 6u64 + i - 1u64]) / (CURVE_AT[i] - CURVE_AT[i - k]) }
-            i = i - 1u64
+/// Adds up the swings of a table like `swing`, for the six moments of each of `CURVES` curves from `from` on, and writes them
+/// to `sums` from `at` on. From one curve to the next a swing goes on by the same angle, so it needs no new sine.
+priv fn swings(rows: [f64], from: f64, at: u64, mut sums: [f64]) {
+    let r: u64 = 0u64
+    while r < rows.len() {
+        let rate = rad(rows[r + 2u64]) / 36525.0
+        let start = std.f64.sin_cos(rad(rows[r + 1u64]) + rate * (from + CURVE_DAYS * 0.5))
+        let s = rows[r] * start.0
+        let c = rows[r] * start.1
+        let (on_s, on_c) = std.f64.sin_cos(rate * CURVE_DAYS)
+        // The moments lie in pairs around the middle.
+        let (s0, c0) = std.f64.sin_cos(rate * CURVE_DAYS * 0.5 * CURVE_AT[5])
+        let (s1, c1) = std.f64.sin_cos(rate * CURVE_DAYS * 0.5 * CURVE_AT[4])
+        let (s2, c2) = std.f64.sin_cos(rate * CURVE_DAYS * 0.5 * CURVE_AT[3])
+        let k = at
+        while k < at + CURVES * 6u64 {
+            sums[k] = sums[k] + s * c0 - c * s0
+            sums[k + 1u64] = sums[k + 1u64] + s * c1 - c * s1
+            sums[k + 2u64] = sums[k + 2u64] + s * c2 - c * s2
+            sums[k + 3u64] = sums[k + 3u64] + s * c2 + c * s2
+            sums[k + 4u64] = sums[k + 4u64] + s * c1 + c * s1
+            sums[k + 5u64] = sums[k + 5u64] + s * c0 + c * s0
+            let next = s * on_c + c * on_s
+            c = c * on_c - s * on_s
+            s = next
+            k = k + 6u64
         }
+        r = r + 3u64
     }
-    out[13] = 1e9
-    for i in 0..LEAPS.len() { if LEAPS[i] > from && LEAPS[i] < from + CURVE_DAYS { out[13] = LEAPS[i] } }
-    out
+}
+
+/// The track of the sun from the day `from` on as `CURVES` short curves, for whoever needs the sun very often. Each is 14
+/// numbers: six for `ahead`, six for `north`, the distance, and the day in it on which UTC gets a second more, or a day far away.
+/// With x from -1 to 1 a curve is c0 + (x - x0) * (c1 + (x - x1) * (c2 + ...)), where x0, x1 ... are the `CURVE_AT`.
+/// The same as `track`, but it uses that little changes from one moment to the next. That is about ten times as fast.
+pub fn sun_curves(from: f64, mut out: [f64]) {
+    let one = CURVES * 6u64
+    let sums: [f64; 1656] = [0.0; 1656]
+    let seconds = leaps(from)
+    let shift = (if from < TURN_FIRST { 42.18 + (from - TURN_FIRST) * 0.00163 } else { 42.184 + seconds }) / 86400.0
+    swings(SUN_LONGITUDE_SWINGS, from + shift, 0u64, mut sums)
+    swings(SUN_LONGITUDE_GROWING, from + shift, one, mut sums)
+    swings(SUN_LATITUDE, from + shift, 2u64 * one, mut sums)
+    swings(SUN_DISTANCE, from + shift, 3u64 * one, mut sums)
+    swings(TILT, from + shift, 4u64 * one, mut sums)
+    swings(NUTATION, from + shift, 5u64 * one, mut sums)
+    let tilt = rad(sums[4u64 * one] + TILT_CHANGE * from / 36525.0)
+    let (tilt_s, tilt_c) = std.f64.sin_cos(tilt)
+    let leap = seconds.to_u64()
+    for k in 0..CURVES {
+        let day = from + k.to_f64() * CURVE_DAYS
+        while leap < LEAPS.len() && LEAPS[leap] <= day { leap = leap + 1u64 }
+        let before = leap.to_f64()
+        let o = k * 14u64
+        let q = k * 6u64
+        // Close to where the sun is in the middle of these days.
+        let near = rad(SUN_LONGITUDE[0] + (day + CURVE_DAYS * 0.5) / 36525.0 * SUN_LONGITUDE[1] + sums[q + 2u64])
+        let (near_s, near_c) = std.f64.sin_cos(near)
+        let ahead_first = ahead(day, before)
+        let ahead_more = (ahead(day + CURVE_DAYS, before) - ahead_first) / CURVE_DAYS
+        let whole: f64 = 0.0
+        out[o + 12u64] = 0.0
+        for i in 0..6u64 {
+            let days = day + CURVE_DAYS * 0.5 * (1.0 + CURVE_AT[i])
+            let even = if days < TURN_FIRST { 42.18 + (days - TURN_FIRST) * 0.00163 } else { 42.184 + before }
+            let t = (days + even / 86400.0) / 36525.0
+            let along = rad(SUN_LONGITUDE[0] + t * (SUN_LONGITUDE[1] + t * (SUN_LONGITUDE[2] + t * SUN_LONGITUDE[3])) + sums[q + i] + t * sums[one + q + i])
+            // Sines and cosines of small angles, as the first members of their series.
+            let d = along - near
+            let dd = d * d
+            let d_s = d * (1.0 - dd / 6.0 * (1.0 - dd / 20.0 * (1.0 - dd / 42.0)))
+            let d_c = 1.0 - dd / 2.0 * (1.0 - dd / 12.0 * (1.0 - dd / 30.0 * (1.0 - dd / 56.0)))
+            let along_s = near_s * d_c + near_c * d_s
+            let along_c = near_c * d_c - near_s * d_s
+            let above = rad(sums[2u64 * one + q + i])
+            let v = rad(sums[4u64 * one + q + i] + TILT_CHANGE * t) - tilt
+            let v_s = tilt_s + v * tilt_c - v * v * 0.5 * tilt_s
+            let v_c = tilt_c - v * tilt_s - v * v * 0.5 * tilt_c
+            let y = along_s * v_c - above * v_s
+            // From the direction along the path of the sun to the one along the equator it is never more than 2.5 degrees.
+            let r = (y - along_s) * along_c / (along_c * along_c + y * along_s)
+            let rr = r * r
+            let less = r * (1.0 - rr * (1.0 / 3.0 - rr * (1.0 / 5.0 - rr * (1.0 / 7.0 - rr * (1.0 / 9.0 - rr / 11.0)))))
+            let turned = (ahead_first + ahead_more * (days - day)) / 86400.0
+            let axis = (0.014506 + t * (4612.156534 + t * 1.3915817)) / 3600.0 + sums[5u64 * one + q + i] * v_c
+            let angle = rad(360.0 * (0.779057273264 + 0.00273781191135448 * (days + turned)) + 360.0 * turned + axis) - along - less
+            // Without a jump by a whole turn.
+            if i == 0u64 { whole = 2.0 * std.f64.PI * std.f64.round(angle / (2.0 * std.f64.PI)) }
+            out[o + i] = angle - whole
+            out[o + 6u64 + i] = (1.0 - above * above * 0.5) * along_s * v_s + above * v_c
+            out[o + 12u64] = out[o + 12u64] + sums[3u64 * one + q + i] / 6.0
+        }
+        for n in 1..6u64 {
+            let i: u64 = 5u64
+            while i >= n {
+                let w = 1.0 / (CURVE_AT[i] - CURVE_AT[i - n])
+                out[o + i] = (out[o + i] - out[o + i - 1u64]) * w
+                out[o + 6u64 + i] = (out[o + 6u64 + i] - out[o + 5u64 + i]) * w
+                i = i - 1u64
+            }
+        }
+        out[o + 13u64] = if leap < LEAPS.len() && LEAPS[leap] < day + CURVE_DAYS { LEAPS[leap] } else { 1e9 }
+    }
 }
 
 /// The direction to the sun inside the room. The window is in the wall at x = 0 and looks out to `facing`, in degrees

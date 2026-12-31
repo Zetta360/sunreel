@@ -107,6 +107,22 @@ test("the sun stands within a thousandth of a degree of where NASA says", () => 
   for (const latitude of [90, -90]) { const s = sunAt(new Date("2027-06-21T12:00Z"), { latitude, longitude: 0 }); assert.ok(Math.abs(Math.abs(s.height) - 23.44) < 0.05 && s.azimuth >= 0 && s.azimuth < 360, JSON.stringify(s)); }
 });
 
+test("the sun is the same whatever was asked before", async () => {
+  // The first question works out one year, and the second all of them. Neither may change an answer.
+  const days = [Date.UTC(1950, 0, 1), Date.UTC(1983, 4, 5, 6), Date.UTC(2027, 2, 21, 9), Date.UTC(2099, 11, 31, 23, 59)].map((t) => new Date(t));
+  for (const [i, at] of days.entries()) {
+    const { sunAt: fresh } = await import(`../build/js/index.js?fresh${i}`), first = fresh(at, place);
+    days.forEach((d) => fresh(d, { latitude: -33, longitude: 151 }));
+    assert.deepEqual(fresh(at, place), first);
+    assert.deepEqual(sunAt(at, place), first);
+  }
+  // Straight above, at the poles and at the edge of the map there is still a number.
+  for (const latitude of [-90, -23.4, 0, 23.4, 90]) for (const longitude of [-180, 0, 180]) for (let h = 0; h < 48; h++) {
+    const s = sunAt(new Date(Date.UTC(2027, 5, 21) + h * 18e5), { latitude, longitude });
+    assert.ok(Math.abs(s.height) <= 90.01 && s.azimuth >= 0 && s.azimuth < 360, JSON.stringify([latitude, longitude, h, s]));
+  }
+});
+
 test("the sun goes on evenly from one curve to the next and through a leap second", () => {
   // 8 days share a curve. The first one starts on 29 December 1949 at noon.
   const step = 8 * 864e5, borders = Array.from({ length: 6800 }, (_, i) => Date.UTC(1949, 11, 29, 12) + (i + 1) * step);
