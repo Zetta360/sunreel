@@ -88,6 +88,11 @@ let file = screen.inner_sheet().svg("My window")
 - Tried in Chrome with WebGPU and WebGL 2 on a Mac, and in Safari in the simulators of an iPad and an iPhone. Firefox and slower devices
   have not been tried.
 
+## Contributing
+
+Contributions are welcome, and every pull request is reviewed by a person, one by one. [CONTRIBUTING.md](CONTRIBUTING.md)
+says where help counts most and how to start. The page can be changed without Blood and on any computer.
+
 ## Licence
 
 [MIT](LICENSE). The finished page contains parts of Blood and Fletch, which are MIT as well. Their notices are in
