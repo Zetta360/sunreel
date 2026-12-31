@@ -6,9 +6,15 @@
 //
 // With --save the numbers go to results.json, and `node chart.mjs` draws them.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
+import { fileURLToPath } from "node:url";
 import { makers } from "./rivals.mjs";
+
+// Sunreel is installed like all the others, as tools/js.sh has just made it.
+const own = new URL("node_modules/sunreel", import.meta.url);
+rmSync(own, { recursive: true, force: true });
+cpSync(new URL("../build/js", import.meta.url), own, { recursive: true });
 
 const RAD = Math.PI / 180, DAY = 864e5, PLACES = 60;
 let state = Number(process.argv[2]) || Date.now() % 1e9;
@@ -57,22 +63,25 @@ for (let round = 0; round < 6; round++) for (const [key, list] of [["speed", sky
   while (performance.now() - start < 120) for (let i = 0; i < 50; i++) { const s = list[n++ % list.length], r = f(s.at, s.latitude, s.longitude, s.late); sum += (wait ? await r : r)[1]; }
   a[key] = Math.max(a[key], n / (performance.now() - start) * 1000);
 }
-// Days that nobody was asked about. Who works things out ahead, like Sunreel, has done so by now. That is not hidden: it is in
-// the time to start, which start.mjs measures.
+// Days that nobody was asked about, each with another place. Who works things out ahead, like Sunreel, has done some of them
+// by then.
 const unseen = Array.from({ length: 2800 }, (_, i) => ({ at: new Date(Date.UTC(2027, 0, 1) + i * 9 * DAY + Math.floor(random() * 1440) * 60000), latitude: 160 * random() - 80, longitude: 360 * random() - 180 }));
 for (const a of all) for (let part = 0; part < 4; part++) {
   const list = unseen.slice(part * 700, part * 700 + 700), start = performance.now();
   for (const s of list) { const r = a.f(s.at, s.latitude, s.longitude, 0); sum += (a.wait ? await r : r)[1]; }
   a.cold = Math.max(a.cold, list.length / (performance.now() - start) * 1000);
 }
-for (const a of all) {
-  const times = Array.from({ length: 7 }, () => Number(execFileSync(process.execPath, [new URL("start.mjs", import.meta.url).pathname, a.name], { encoding: "utf8" })));
-  a.start = times.sort((p, q) => p - q)[3];
+// The start, each time in a new program and in another order.
+const times = new Map(all.map((a) => [a, []]));
+for (let round = 0; round < 21; round++) for (let i = 0; i < all.length; i++) {
+  const a = all[(i * 7 + round * 11) % all.length];
+  times.get(a).push(Number(execFileSync(process.execPath, [fileURLToPath(new URL("start.mjs", import.meta.url)), a.name], { encoding: "utf8" })));
 }
+for (const [a, t] of times) a.start = t.sort((p, q) => p - q)[10];
 if (sum === 1) console.log(sum);
 
 const wanted = JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8")).dependencies;
-const results = { moments: sky.length, places: PLACES, seed, node: process.version, computer: cpus()[0].model, rows: all.sort((a, b) => a.mean - b.mean).map(({ name, mean, worst, speed, hop, cold, start }) => ({ name, version: wanted[name] ?? "", mean: +mean.toFixed(6), worst: +worst.toFixed(6), speed: Math.round(speed / 1000) * 1000, hop: Math.round(hop / 1000) * 1000, cold: Math.round(cold / 1000) * 1000, start: +start.toFixed(1) })) };
+const results = { moments: sky.length, places: PLACES, seed, node: process.version, computer: cpus()[0].model, rows: all.sort((a, b) => a.mean - b.mean).map(({ name, mean, worst, speed, hop, cold, start }) => ({ name, version: wanted[name] ?? "", mean: +mean.toFixed(6), worst: +worst.toFixed(6), speed: Math.round(speed / 1000) * 1000, hop: Math.round(hop / 1000) * 1000, cold: Math.round(cold / 1000) * 1000, start: +start.toFixed(2) })) };
 if (process.argv.includes("--save")) writeFileSync(new URL("results.json", import.meta.url), JSON.stringify(results, null, 1) + "\n");
 console.log(`${sky.length} moments from 1973 to 2025 at ${PLACES} places, seed ${seed}. Node ${process.version}, ${results.computer}\n\n| | mean error | worst error | calls per second | with another place in every call | on days never asked for | ms to start |\n|---|---|---|---|---|---|---|`);
-for (const r of results.rows) console.log(`| ${r.name} ${r.version} | ${r.mean.toFixed(5)}° | ${r.worst.toFixed(5)}° | ${r.speed.toLocaleString("en")} | ${r.hop.toLocaleString("en")} | ${r.cold.toLocaleString("en")} | ${r.start.toFixed(1)} |`);
+for (const r of results.rows) console.log(`| ${r.name} ${r.version} | ${r.mean.toFixed(5)}° | ${r.worst.toFixed(5)}° | ${r.speed.toLocaleString("en")} | ${r.hop.toLocaleString("en")} | ${r.cold.toLocaleString("en")} | ${r.start.toFixed(2)} |`);

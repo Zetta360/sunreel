@@ -8,9 +8,9 @@
 <text x="428.0" y="132.0" font-size="38" font-weight="650" fill="#ffc24d">0.00021°</text>
 <text x="428.0" y="160.0" font-size="18" fill="#f6efe2">worst error</text>
 <text x="428.0" y="184.0" font-size="16">next best 0.00040°</text>
-<text x="800.0" y="132.0" font-size="38" font-weight="650" fill="#ffc24d">10.2 million</text>
+<text x="800.0" y="132.0" font-size="38" font-weight="650" fill="#ffc24d">9.2 million</text>
 <text x="800.0" y="160.0" font-size="18" fill="#f6efe2">calls per second, once it runs</text>
-<text x="800.0" y="184.0" font-size="16">next best 5.6 million</text>
+<text x="800.0" y="184.0" font-size="16">next best 5.4 million</text>
 <path d="M96 316.7H1160" stroke="#2e2820"/>
 <text x="84.0" y="322.7" text-anchor="end" font-size="15">0.0001°</text>
 <path d="M96 407.8H1160" stroke="#2e2820"/>
@@ -29,41 +29,41 @@
 <text x="1128.7" y="696.0" text-anchor="middle" font-size="15">10 million</text>
 <text x="96.0" y="248.0" font-size="15">↑ more exact, mean error</text>
 <text x="1160.0" y="720.0" text-anchor="end" font-size="15">calls per second, faster →</text>
-<circle cx="493.0" cy="314.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="314.4" cy="319.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="731.3" cy="322.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="597.0" cy="323.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="617.2" cy="323.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="485.4" cy="314.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="308.9" cy="319.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="726.9" cy="322.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
 <circle cx="594.3" cy="323.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="454.3" cy="342.5" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="235.6" cy="407.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="613.0" cy="323.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="591.5" cy="323.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="450.4" cy="342.5" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="225.5" cy="407.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
 <circle cx="202.8" cy="407.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="725.3" cy="408.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="652.1" cy="408.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="599.1" cy="409.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="535.3" cy="433.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="446.4" cy="439.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="722.1" cy="408.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="649.4" cy="408.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="595.0" cy="409.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="532.1" cy="433.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="442.2" cy="439.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
 <circle cx="405.9" cy="440.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="693.6" cy="444.3" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="805.8" cy="452.5" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="1014.5" cy="463.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="1005.2" cy="469.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="797.0" cy="469.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="1046.8" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="1046.5" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="1048.8" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="1046.6" cy="636.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<text x="493.0" y="298.2" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">Swiss Ephemeris</text>
-<text x="314.4" y="347.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">js-ephemeris-lite</text>
-<text x="731.3" y="306.2" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">ephemera, with NASA's DE440</text>
-<text x="593.0" y="349.9" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">nrel-spa and others</text>
+<circle cx="690.2" cy="444.3" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="801.0" cy="452.5" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="1010.3" cy="463.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="1001.0" cy="469.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="791.9" cy="469.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="1045.4" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="1043.1" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="1043.8" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="1043.6" cy="636.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<text x="485.4" y="298.2" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">Swiss Ephemeris</text>
+<text x="308.9" y="347.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">js-ephemeris-lite</text>
+<text x="726.9" y="306.2" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">ephemera, with NASA's DE440</text>
+<text x="590.3" y="349.9" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">nrel-spa and others</text>
 <text x="202.8" y="391.9" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">caelus</text>
-<text x="652.1" y="392.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">astronomy-engine</text>
-<text x="1014.5" y="447.6" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc</text>
-<text x="783.0" y="474.7" text-anchor="end" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">@litejs/sun</text>
-<text x="1046.8" y="617.4" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc 1, in four packages</text>
-<circle cx="1131.8" cy="285.9" r="62" fill="url(#g)"/>
-<circle cx="1131.8" cy="285.9" r="13" fill="#ffc24d"/>
-<text x="1105.8" y="293.9" text-anchor="end" font-size="26" font-weight="650" fill="#f6efe2">sunreel</text>
+<text x="649.4" y="392.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">astronomy-engine</text>
+<text x="1010.3" y="447.6" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc</text>
+<text x="777.9" y="474.7" text-anchor="end" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">@litejs/sun</text>
+<text x="1043.1" y="617.4" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc 1, in four packages</text>
+<circle cx="1117.7" cy="285.9" r="62" fill="url(#g)"/>
+<circle cx="1117.7" cy="285.9" r="13" fill="#ffc24d"/>
+<text x="1091.7" y="293.9" text-anchor="end" font-size="26" font-weight="650" fill="#f6efe2">sunreel</text>
 <text x="56.0" y="742.0" font-size="15">7,695 random moments from 1973 to 2025, measured against NASA's data. Apple M3 Pro, Node 26. Both scales go by powers of ten.</text>
 </svg>

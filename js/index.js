@@ -1,17 +1,16 @@
+import { DAY, NOON, latLon, moment, number, sunAt, unpack } from "./sun.js";
 import { BYTES } from "./wasm.js";
 
+export { sunAt };
+
 const SIDES = ["back", "floor", "left", "right"];
-const DAY = 86400000, NOON = Date.UTC(2000, 0, 1, 12), OLDEST = Date.UTC(1950, 0, 1), NEWEST = Date.UTC(2100, 0, 1);
 const daysOf = (at) => (+at - NOON) / DAY;
 
 let program = null;
 /// The calculation. It starts with the first call and has no connection to the outside.
 function start() {
   if (program) return program;
-  // A plain loop, because it is five times as fast as Uint8Array.from.
-  const text = atob(BYTES), bytes = new Uint8Array(text.length);
-  for (let i = 0; i < bytes.length; i++) bytes[i] = text.charCodeAt(i);
-  program = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}).exports;
+  program = new WebAssembly.Instance(new WebAssembly.Module(unpack(BYTES)), {}).exports;
   program.__wasm_call_ctors?.();
   return program;
 }
@@ -40,19 +39,6 @@ function lend(e, arrays, call) {
   }
 }
 
-function number(value, name, least, most) {
-  if (typeof value !== "number" || !(value >= least && value <= most)) throw new RangeError(`sunreel: ${name} must be a number from ${least} to ${most}, not ${value}`);
-  return value;
-}
-
-function moment(at, name) {
-  if (!(at instanceof Date) || Number.isNaN(+at)) throw new TypeError(`sunreel: ${name} must be a valid Date`);
-  if (!(at.getTime() >= OLDEST && at.getTime() < NEWEST)) throw new RangeError(`sunreel: ${name} must be between 1950 and 2099`);
-  return at;
-}
-
-const latLon = (place) => [number(place?.latitude, "place.latitude", -90, 90), number(place?.longitude, "place.longitude", -180, 180)];
-
 /// The window and the room as the program wants them. Rooms are as large as they need to be if nothing else is said.
 function readRoom({ place, window: w, room = {} }) {
   const width = number(w?.width, "window.width", 0.3, 10), height = number(w?.height, "window.height", 0.3, 6), sill = number(w?.sill ?? 0.9, "window.sill", 0, 5);
@@ -72,69 +58,6 @@ function grey(image, name) {
   if (data?.length !== w * h * 4) throw new RangeError(`sunreel: ${name}.data must have ${w * h} values, or ${w * h * 4} with red, green, blue and alpha`);
   // Where a picture is see-through, it is dark.
   return Uint8Array.from({ length: w * h }, (_, i) => (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11) * data[i * 4 + 3] / 255 + 0.5);
-}
-
-// The sun as seen from the middle of the Earth, 14 numbers for each eight days. The first question makes the program work out
-// its year. Whoever asks about another year gets all 150 at once, in about 5 milliseconds and less than 1 MB, and from then
-// on only the few steps in `sunAt` are left for any day.
-const RAD = Math.PI / 180, CURVE = 8, YEAR = 46, YEARS = 149, FIRST = -18264, curves = new Float64Array(YEARS * YEAR * 14);
-const X0 = -0.9659258262890683, X1 = -0.7071067811865476, X2 = -0.25881904510252074;
-let asked = false;
-function year(y) {
-  const out = curves.subarray(y * YEAR * 14, (y + 1) * YEAR * 14);
-  lend(start(), [out], (...o) => start().sunreel_curves(FIRST + y * YEAR * CURVE, ...o));
-}
-/// Has the program work out what `sunAt` needs, if it is not there yet.
-function fill(o) {
-  if (asked) for (let y = 0; y < YEARS; y++) year(y);
-  else year(Math.floor(o / 14 / YEAR));
-  asked = true;
-}
-// A sine of half turns, from -1 to 1. Good to a thousandth, and that is plenty for the wobble of the axis.
-const wave = (u) => { const y = 4 * u * (1 - Math.abs(u)); return y * (0.775 + 0.225 * Math.abs(y)); };
-// What only depends on the place, for the last one: latitude, longitude, sine and cosine of the latitude, turn and wobble.
-const last = new Float64Array(6).fill(NaN);
-
-// Math.cos and Math.atan2 are exact to the last digit, and that takes time. These two are good to a hundred-millionth of a
-// degree and have next to nothing to decide on the way. A cosine from whole turns:
-const cosine = (turns) => { const v = 0.25 - Math.abs(turns - Math.floor(turns + 0.5)), w = v * v; return v * (6.28318530717927 + w * (-41.34170223990411 + w * (81.60524914907815 + w * (-76.70584754751779 + w * (42.05813497885506 + w * (-15.081484669709445 + w * 3.6658627553366965)))))); };
-// And an angle in degrees from its two sides and their length. Half of it, or of what is missing to a right angle, is small.
-const angle = (y, x, length) => {
-  const a = Math.abs(y), b = Math.abs(x), t = Math.min(a, b) / (length + Math.max(a, b) + 1e-30), w = t * t;
-  let r = t * (114.59155902368934 + w * (-38.197184926021805 + w * (22.91817871473103 + w * (-16.36549522941496 + w * (12.651468734851127 + w * (-9.690083266171047 + w * 5.3942235996050485))))));
-  if (a > b) r = 90 - r;
-  if (x < 0) r = 180 - r;
-  return y < 0 ? -r : r;
-};
-/// Where the sun stands: degrees above the horizon, and degrees from north over east.
-/// The same steps as `sun_at` in packages/sunreel/sun.blood, where they are explained.
-export function sunAt(at, place) {
-  const time = at instanceof Date ? at.getTime() : NaN, latitude = place?.latitude, longitude = place?.longitude;
-  // All at once, because this is often called. What exactly is wrong is only looked up if something is.
-  if (!(time >= OLDEST && time < NEWEST && typeof latitude === "number" && typeof longitude === "number" && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) { latLon(place); moment(at, "at"); }
-  const days = (time - NOON) / DAY;
-  let sin = last[2], cos = last[3], turned = last[4], wobble = last[5];
-  if (latitude !== last[0] || longitude !== last[1]) {
-    const u = longitude / 180, a = wave(u), b = wave(u > 0.5 ? u - 1.5 : u + 0.5);
-    sin = cosine(latitude / 360 - 0.25); cos = cosine(latitude / 360);
-    const near = RAD / 3600 * sin / Math.max(cos, 0.02);
-    turned = longitude * RAD + (0.055 * a + 0.3205 * b) * near; wobble = (0.001677 * a + 0.00346 * b) / 365.25 * near;
-    last[0] = latitude; last[1] = longitude; last[2] = sin; last[3] = cos; last[4] = turned; last[5] = wobble;
-  }
-  const i = Math.floor((days - FIRST) / CURVE), o = i * 14, c = curves; if (c[o + 12] === 0) fill(o);
-  const x = (days - FIRST - i * CURVE) / (CURVE / 2) - 1;
-  const z = c[o + 6] + (x - X0) * (c[o + 7] + (x - X1) * (c[o + 8] + (x - X2) * (c[o + 9] + (x + X2) * (c[o + 10] + (x + X1) * c[o + 11]))));
-  let hour = c[o] + (x - X0) * (c[o + 1] + (x - X1) * (c[o + 2] + (x - X2) * (c[o + 3] + (x + X2) * (c[o + 4] + (x + X1) * c[o + 5])))) + 2 * Math.PI * (days - Math.floor(days)) + turned + wobble * days;
-  // A second more in UTC, and the Earth has turned a second further.
-  if (days >= c[o + 13]) hour += 2 * Math.PI * 1.0027379 / 86400;
-  const turns = hour / (2 * Math.PI);
-  const level = Math.sqrt(1 - z * z), toward = level * cosine(turns);
-  const east = 0.0000015515 * cos - level * cosine(turns - 0.25), north = cos * z - sin * toward + 0.0000426352 * 0.0067 * sin * cos;
-  const up = sin * z + cos * toward - 0.0000426352 * (1 - 0.00335 * sin * sin) / c[o + 12];
-  const flat = Math.sqrt(east * east + north * north), high = angle(up, flat, Math.sqrt(up * up + flat * flat)), azimuth = angle(east, north, flat);
-  // The air. The tangent of high + 10.3 / (high + 5.11) comes from up / flat and the small rest, which is quicker.
-  const rest = 10.3 / (high + 5.11) * RAD, small = rest + rest * rest * rest / 3;
-  return { height: high > -1 ? high + 0.017 * (flat - up * small) / (up + flat * small) + 0.0000321 : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
 }
 
 /// Where a picture is best at one moment, or null if the sun can draw it nowhere.

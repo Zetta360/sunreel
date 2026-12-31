@@ -23,11 +23,13 @@ priv fn space(room: [f32]) -> sunreel.Space {
     sunreel.Space { wide: room[3], high: room[5], deep: room[4], from: (room[4] - room[0]) * 0.5f32, to: (room[4] + room[0]) * 0.5f32, sill: room[2], top: room[2] + room[1] }
 }
 
-/// Writes the numbers of `sunreel.sun_curves` for a year from the day `from` on, 14 for each eight days.
-@export("sunreel_curves")
-pub fn sunreel_curves(from: f64, mut out: [f64]) -> u32 {
-    if out.len() != sunreel.CURVES * 14u64 { return 0u32 }
-    sunreel.sun_curves(from, mut out)
+/// Writes the height and the azimuth of the sun. `sunAt` has a calculation of its own, and the tests hold it against this one.
+@export("sunreel_sun")
+pub fn sunreel_sun(days: f64, latitude: f64, longitude: f64, mut out: [f64]) -> u32 {
+    if out.len() != 2u64 { return 0u32 }
+    let sun = sunreel.sun_at(days, latitude, longitude)
+    out[0] = sun.height
+    out[1] = sun.azimuth
     1u32
 }
 

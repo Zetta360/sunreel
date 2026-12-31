@@ -12,7 +12,7 @@ const parts = (at) => [at.getUTCFullYear(), at.getUTCMonth() + 1, at.getUTCDate(
 const get = async (name) => { const m = await import(name); return m.default ?? m; };
 
 export const makers = {
-  "sunreel": async () => { const { sunAt } = await import("../build/js/index.js"); return (at, latitude, longitude) => { const s = sunAt(at, { latitude, longitude }); return [s.azimuth, s.height, true]; }; },
+  "sunreel": async () => { const { sunAt } = await import("sunreel/sun.js"); return (at, latitude, longitude) => { const s = sunAt(at, { latitude, longitude }); return [s.azimuth, s.height, true]; }; },
   "suncalc": async () => { const m = await import("suncalc"); return (at, lat, lon) => { const s = m.getPosition(at, lat, lon); return [s.azimuth, s.altitude, true]; }; },
   "suncalc2": async () => { const m = await get("suncalc2"); return (at, lat, lon) => { const s = m.getPosition(at, lat, lon); return [s.azimuth / RAD + 180, s.altitude / RAD, false]; }; },
   "suncalc3": async () => { const m = await get("suncalc3"); return (at, lat, lon) => { const s = m.getPosition(at, lat, lon); return [s.azimuthDegrees, s.altitudeDegrees, false]; }; },
