@@ -40,6 +40,7 @@
     <h1><svg class="logo" viewBox="-118 0 473 100" role="img" aria-label="Sunreel"><defs><mask id="slits" maskUnits="userSpaceOnUse" x="0" y="0" width="355" height="100"><path fill="#fff" d="M0 0h6.20v100h-6.20zM6 0h6.20v100h-6.20zM12 0h6.20v100h-6.20zM18 0h6.20v100h-6.20zM24 0h6.20v100h-6.20zM30 0h6.20v100h-6.20zM36 0h6.20v100h-6.20zM42 0h6.20v100h-6.20zM48 0h6.20v100h-6.20zM54 0h6.20v100h-6.20zM60 0h6.20v100h-6.20zM66 0h6.20v100h-6.20zM72 0h6.20v100h-6.20zM78 0h6.20v100h-6.20zM84 0h6.20v100h-6.20zM90 0h6.20v100h-6.20zM96 0h6.20v100h-6.20zM102 0h6.20v100h-6.20zM108 0h6.20v100h-6.20zM114 0h6.20v100h-6.20zM120 0h6.20v100h-6.20zM126 0h6.20v100h-6.20zM132 0h6.20v100h-6.20zM138 0h6.20v100h-6.20zM144 0h6.20v100h-6.20zM150 0h6.20v100h-6.20zM156 0h6.20v100h-6.20zM162 0h6.20v100h-6.20zM168 0h6.20v100h-6.20zM174 0h6.20v100h-6.20zM180 0h5.95v100h-5.95zM186 0h5.84v100h-5.84zM192 0h5.73v100h-5.73zM198 0h5.61v100h-5.61zM204 0h5.50v100h-5.50zM210 0h5.38v100h-5.38zM216 0h5.27v100h-5.27zM222 0h5.16v100h-5.16zM228 0h5.04v100h-5.04zM234 0h4.93v100h-4.93zM240 0h4.82v100h-4.82zM246 0h4.70v100h-4.70zM252 0h4.59v100h-4.59zM258 0h4.48v100h-4.48zM264 0h4.36v100h-4.36zM270 0h4.25v100h-4.25zM276 0h4.14v100h-4.14zM282 0h4.02v100h-4.02zM288 0h3.91v100h-3.91zM294 0h3.79v100h-3.79zM300 0h3.68v100h-3.68zM306 0h3.57v100h-3.57zM312 0h3.45v100h-3.45zM318 0h3.34v100h-3.34zM324 0h3.23v100h-3.23zM330 0h3.11v100h-3.11zM336 0h3.00v100h-3.00zM342 0h2.89v100h-2.89zM348 0h2.77v100h-2.77zM354 0h2.66v100h-2.66z"/></mask><clipPath id="disc"><circle cx="-66" cy="50" r="50"/></clipPath></defs><g clip-path="url(#disc)"><rect x="-116.0" y="0" width="5.5" height="100"/><rect x="-99.2" y="0" width="7.5" height="100"/><rect x="-82.4" y="0" width="9.5" height="100"/><rect x="-65.6" y="0" width="11.5" height="100"/><rect x="-48.8" y="0" width="13.5" height="100"/><rect x="-32.0" y="0" width="16" height="100"/></g><g mask="url(#slits)" fill-rule="evenodd"><path transform="translate(0 0)" d="M9 0H37L46 9V30H29V17H17V39L38 45L46 54V91L37 100H9L0 91V70H17V83H29V59L8 53L0 45V9Z"/><path transform="translate(54 0)" d="M0 0H17V83H29V0H46V91L37 100H9L0 91Z"/><path transform="translate(108 0)" d="M0 0H15L29 48V0H46V100H31L17 52V100H0Z"/><path transform="translate(162 0)" d="M0 0H37L46 9V46L38 54L46 62V100H29V63H17V100H0ZM17 17V46H29V17Z"/><path transform="translate(216 0)" d="M0 0H41V17H17V41H36V58H17V83H41V100H0Z"/><path transform="translate(265 0)" d="M0 0H41V17H17V41H36V58H17V83H41V100H0Z"/><path transform="translate(314 0)" d="M0 0H17V83H41V100H0Z"/></g></svg></h1>
     <p class="lede">tell the <mark>SUN</mark> what to <mark>DRAW</mark> on your wall, and <mark>AT WHAT TIME</mark>. two dark sheets in the window do the rest. no projector. no power.</p>
     <p class="hint"><em>a simulation.</em> nobody has built a full-size window yet.</p>
+    <p class="hint"><a href="#best">our sun math is the most exact of 25 packages, and the fastest when asked a lot <span aria-hidden="true">↓</span></a></p>
     <div class="tabs" role="radiogroup" aria-label="What should the sun draw?">
       <label><input type="radio" name="kind" value="words" checked><span>words</span></label>
       <label><input type="radio" name="kind" value="draw"><span>drawing</span></label>
@@ -112,6 +113,47 @@ SUN</textarea>
   </div>
 </section>
 
+<section class="part" id="best" aria-labelledby="t-best">
+  <header><h2 id="t-best">where is the sun? first of 25.</h2>
+    <p>the sheets have to know where the sun will be. so we measured our answer and that of <strong><span data-best="others">24</span> packages from npm</strong> against nasa's data, at <span data-best="moments">7,695</span> moments from 1973 to 2025.</p>
+    <p>ours came <mark>first</mark> in average error, in worst error, and in speed once it knows the days.</p>
+    <p><a href="https://github.com/Zetta360/sunreel#how-exact-the-sun-is">how it was done, and how to repeat it <span aria-hidden="true">↗</span></a></p></header>
+  <div class="show">
+    <dl class="facts first"><div><dt data-best="mean">0.00005°</dt><dd>off on average.<br>next: <span data-best="mean2">0.00009°</span> <span data-best="mean2-by">swisseph-wasm</span></dd></div>
+      <div><dt data-best="worst">0.00021°</dt><dd>off at worst.<br>next: <span data-best="worst2">0.00040°</span> <span data-best="worst2-by">js-ephemeris-lite</span></dd></div>
+      <div><dt data-best="speed">5.8 million</dt><dd>a second, on known days.<br>next: <span data-best="speed2">3.8 million</span> <span data-best="speed2-by">suncalc3</span></dd></div></dl>
+    <p class="hint">our path of the sun is fitted to nasa's data, at other moments than these. that helps us a little.</p>
+    <div class="two-ways" id="best-more">
+      <div class="how">
+        <div class="line"><h3>how exact</h3><button class="link" type="button" data-play="aim" hidden>pause</button></div>
+        <p>each ring is a package, as far from the middle of the sun as it is off on average. ours is the dot in the middle. <span class="do">zoom in.</span></p>
+        <div class="plate lens"><canvas id="aim" role="img" aria-label="The sun through a round lens. Around its middle is one ring for each package, as far out as its average error. Zoomed in all the way, only the disc of Sunreel and the ring of the next best are left."></canvas><div id="aim-names" aria-hidden="true"></div><span class="tag" id="aim-edge" aria-hidden="true"></span></div>
+        <input id="zoom" type="range" min="0" max="4" step="0.05" value="0" aria-label="Zoom into the sun" disabled>
+        <p class="say"><mark id="aim-zoom">× 1</mark> <span id="aim-says"></span></p>
+      </div>
+      <div class="how">
+        <h3>how fast</h3>
+        <p>the eight fastest of all <span data-best="count">25</span>, in answers a second, and how far off each one is.</p>
+        <ol id="race" class="race"></ol>
+        <p class="hint">asked again and again about the same days, on an <span data-best="machine">Apple M3 Pro with Node 26</span>. with a new place in every question: <span data-best="hop">4.1 million for us, 3.7 million for suncalc3</span>.</p>
+        <p class="hint"><strong>new days are slow at first.</strong> sunreel works out eight days at once and keeps them. on days it has never seen: <span data-best="cold">58,000 for us, 3.3 million for suncalc3</span>.</p>
+        <p class="hint">suncalc3, suncalc2, suncalc-ts and @math.gl/sun use the old method of suncalc. suncalc itself is much more exact today.</p>
+      </div>
+    </div>
+    <details class="all"><summary>all <span data-best="count">25</span>, by average error</summary>
+      <div class="wide"><table><thead><tr><th>package</th><th>on average</th><th>at worst</th><th>a second</th></tr></thead><tbody id="all"></tbody></table></div>
+      <p class="hint">sun-position_grena3 is made for 2010 and later, and was only asked about that. nrel-spa, solar-spa and sunrise-sunset-js can be told how unevenly the earth turns. we told them nasa's own value each time. left alone they are 0.001° off.</p></details>
+    <div class="use"><h3>only need the sun?</h3>
+      <pre tabindex="0"><code><b>import</b> { sunAt } <b>from</b> "sunreel";
+<b>const</b> sun = sunAt(<b>new</b> Date(), {
+  latitude: 44.43, longitude: 26.1
+});
+sun.height; sun.azimuth; // degrees</code></pre>
+      <p>any moment from 1950 to 2099. 69 KB to download, with the whole window design in it, and no dependencies. not on npm yet. <a href="https://github.com/Zetta360/sunreel/blob/main/js/README.md">how to build it <span aria-hidden="true">↗</span></a></p>
+      <p class="hint">to be honest: on a wall you will not see the difference. the sun is 0.53° wide, and most of these are good enough for that.</p></div>
+  </div>
+</section>
+
 <section class="part" aria-labelledby="t-true">
   <header><h2 id="t-true">is it true?</h2>
     <p>a pretty room proves nothing. so the wall was drawn a second time with <strong>exact rays</strong> alone, 2,500 for each point.</p>
@@ -121,7 +163,7 @@ SUN</textarea>
       <tr><td>first moment</td><td><i style="--v:.96"></i></td><td>0.96</td></tr>
       <tr><td>second moment</td><td><i style="--v:.94"></i></td><td>0.94</td></tr>
       <tr><td>third moment</td><td><i style="--v:.95"></i></td><td>0.95</td></tr></tbody></table>
-    <dl class="facts"><div><dt>0.03°</dt><dd>is how far the sun is from where a reference calculation puts it, at most.</dd></div>
+    <dl class="facts"><div><dt>0.0005°</dt><dd>is what we promise for the sun, from 1973 to 2025. the worst we measured above is <span data-best="worst">0.00021°</span>.</dd></div>
       <div><dt>0.53°</dt><dd>is how wide the sun is. it melts the slits into a picture, and it makes small print impossible.</dd></div>
       <div><dt class="none">0</dt><dd>windows built so far. the thickness of the sheets and the bending of light are not counted.</dd></div></dl>
     <p>the idea is older than this page. <a href="https://cs.dartmouth.edu/~wjarosz/publications/baran12manufacturing.html">Baran and others <span aria-hidden="true">↗</span></a> built small sheets like these in 2012, and digital sundials use slits too.</p>

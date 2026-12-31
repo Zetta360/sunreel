@@ -1,5 +1,6 @@
 // Where does the sun stand? Compares Sunreel and the packages in rivals.mjs with NASA's Horizons, at places and moments
-// that are drawn anew for every seed, and counts how often each can say it in a second.
+// that are drawn anew for every seed, and counts how often each can say it in a second: for one place after the other, and
+// with another place in every call. The last count is for days that nobody asked for before.
 //
 // tools/js.sh && cd bench && npm install && node sun.mjs [seed] [--save]
 //
@@ -15,7 +16,7 @@ random();
 
 async function horizons(lat, lon, from, step, n, air) {
   const date = (t) => `'${new Date(t).toISOString().slice(0, 16).replace("T", " ")}'`;
-  const ask = new URLSearchParams({ format: "text", COMMAND: "'10'", EPHEM_TYPE: "'OBSERVER'", CENTER: "'coord@399'", COORD_TYPE: "'GEODETIC'", SITE_COORD: `'${(lon + 360) % 360},${lat},0'`, START_TIME: date(from), STOP_TIME: date(from + step * n * 60000), STEP_SIZE: `'${step}m'`, QUANTITIES: "'4'", APPARENT: air ? "'REFRACTED'" : "'AIRLESS'", ANG_FORMAT: "'DEG'", CSV_FORMAT: "'YES'", EXTRA_PREC: "'YES'", CAL_FORMAT: "'JD'" });
+  const ask = new URLSearchParams({ format: "text", COMMAND: "'10'", EPHEM_TYPE: "'OBSERVER'", CENTER: "'coord@399'", COORD_TYPE: "'GEODETIC'", SITE_COORD: `'${(lon + 360) % 360},${lat},0'`, START_TIME: date(from), STOP_TIME: date(from + step * n * 60000), STEP_SIZE: `'${step}m'`, QUANTITIES: "'4,49'", APPARENT: air ? "'REFRACTED'" : "'AIRLESS'", ANG_FORMAT: "'DEG'", CSV_FORMAT: "'YES'", EXTRA_PREC: "'YES'", CAL_FORMAT: "'JD'" });
   for (let k = 1; ; k++) {
     const text = await (await fetch(`https://ssd.jpl.nasa.gov/api/horizons.api?${ask}`)).text(), body = text.split("$$SOE")[1]?.split("$$EOE")[0];
     // Whole minutes, because some packages leave out parts of a second.
@@ -32,32 +33,40 @@ const sky = [], direction = (a, h) => [Math.cos(h * RAD) * Math.sin(a * RAD), Ma
 await Promise.all([0, 1, 2, 3].map(async (first) => {
   for (let i = first; i < jobs.length; i += 4) {
     const { latitude, longitude, from, step } = jobs[i], bent = await horizons(latitude, longitude, from, step, 260, true), bare = await horizons(latitude, longitude, from, step, 260, false);
-    bent.forEach(([t, azimuth, height], k) => { if (height > 1) sky.push({ at: new Date(t), latitude, longitude, bent: direction(azimuth, height), bare: direction(bare[k][1], bare[k][2]) }); });
+    bent.forEach(([t, azimuth, height, late], k) => { if (height > 1) sky.push({ at: new Date(t), latitude, longitude, late, bent: direction(azimuth, height), bare: direction(bare[k][1], bare[k][2]) }); });
   }
 }));
 
 const all = [];
 for (const [name, make] of Object.entries(makers)) {
-  const f = await make(), one = f(sky[0].at, sky[0].latitude, sky[0].longitude), rows = f.from ? sky.filter((s) => s.at >= f.from) : sky, off = [];
+  const f = await make(), one = f(sky[0].at, sky[0].latitude, sky[0].longitude, 0), rows = f.from ? sky.filter((s) => s.at >= f.from) : sky, off = [];
   for (const s of rows) {
-    const [azimuth, height, air] = await f(s.at, s.latitude, s.longitude), p = direction(azimuth, height), q = air ? s.bent : s.bare;
+    const [azimuth, height, air] = await f(s.at, s.latitude, s.longitude, s.late), p = direction(azimuth, height), q = air ? s.bent : s.bare;
     off.push(2 * Math.asin(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / 2) / RAD);
   }
-  all.push({ name, mean: off.reduce((a, b) => a + b) / off.length, worst: Math.max(...off), speed: 0, f, wait: one instanceof Promise });
+  all.push({ name, mean: off.reduce((a, b) => a + b) / off.length, worst: Math.max(...off), speed: 0, hop: 0, cold: 0, f, wait: one instanceof Promise });
 }
 
 // Turned around each round, and only the best counts, so that nobody suffers from what else the computer does.
+const mixed = sky.map((s, i) => [i - sky.findIndex((q) => q.latitude === s.latitude && q.longitude === s.longitude), s]).sort((a, b) => a[0] - b[0]).map((p) => p[1]);
 let sum = 0;
-for (let round = 0; round < 6; round++) for (const a of round % 2 ? all.toReversed() : all) {
+for (let round = 0; round < 6; round++) for (const [key, list] of [["speed", sky], ["hop", mixed]]) for (const a of round % 2 ? all.toReversed() : all) {
   const { f, wait } = a, start = performance.now();
   let n = 0;
-  while (performance.now() - start < 120) for (let i = 0; i < 50; i++) { const s = sky[n++ % sky.length], r = f(s.at, s.latitude, s.longitude); sum += (wait ? await r : r)[1]; }
-  a.speed = Math.max(a.speed, n / (performance.now() - start) * 1000);
+  while (performance.now() - start < 120) for (let i = 0; i < 50; i++) { const s = list[n++ % list.length], r = f(s.at, s.latitude, s.longitude, s.late); sum += (wait ? await r : r)[1]; }
+  a[key] = Math.max(a[key], n / (performance.now() - start) * 1000);
+}
+// Nine days on in every call, because Sunreel works out eight days at once and keeps them. Nobody was asked about these years.
+const unseen = Array.from({ length: 2800 }, (_, i) => ({ at: new Date(Date.UTC(2027, 0, 1) + i * 9 * DAY + Math.floor(random() * 1440) * 60000), latitude: 160 * random() - 80, longitude: 360 * random() - 180 }));
+for (const a of all) for (let part = 0; part < 4; part++) {
+  const list = unseen.slice(part * 700, part * 700 + 700), start = performance.now();
+  for (const s of list) { const r = a.f(s.at, s.latitude, s.longitude, 0); sum += (a.wait ? await r : r)[1]; }
+  a.cold = Math.max(a.cold, list.length / (performance.now() - start) * 1000);
 }
 if (sum === 1) console.log(sum);
 
 const wanted = JSON.parse(readFileSync(new URL("package.json", import.meta.url), "utf8")).dependencies;
-const results = { moments: sky.length, places: PLACES, seed, node: process.version, computer: cpus()[0].model, rows: all.sort((a, b) => a.mean - b.mean).map(({ name, mean, worst, speed }) => ({ name, version: wanted[name] ?? "", mean: +mean.toFixed(6), worst: +worst.toFixed(6), speed: Math.round(speed / 1000) * 1000 })) };
+const results = { moments: sky.length, places: PLACES, seed, node: process.version, computer: cpus()[0].model, rows: all.sort((a, b) => a.mean - b.mean).map(({ name, mean, worst, speed, hop, cold }) => ({ name, version: wanted[name] ?? "", mean: +mean.toFixed(6), worst: +worst.toFixed(6), speed: Math.round(speed / 1000) * 1000, hop: Math.round(hop / 1000) * 1000, cold: Math.round(cold / 1000) * 1000 })) };
 if (process.argv.includes("--save")) writeFileSync(new URL("results.json", import.meta.url), JSON.stringify(results, null, 1) + "\n");
-console.log(`${sky.length} moments from 1973 to 2025 at ${PLACES} places, seed ${seed}. Node ${process.version}, ${results.computer}\n\n| | mean error | worst error | calls per second |\n|---|---|---|---|`);
-for (const r of results.rows) console.log(`| ${r.name} ${r.version} | ${r.mean.toFixed(5)}° | ${r.worst.toFixed(5)}° | ${r.speed.toLocaleString("en")} |`);
+console.log(`${sky.length} moments from 1973 to 2025 at ${PLACES} places, seed ${seed}. Node ${process.version}, ${results.computer}\n\n| | mean error | worst error | calls per second | with another place in every call | on days never asked for |\n|---|---|---|---|---|---|`);
+for (const r of results.rows) console.log(`| ${r.name} ${r.version} | ${r.mean.toFixed(5)}° | ${r.worst.toFixed(5)}° | ${r.speed.toLocaleString("en")} | ${r.hop.toLocaleString("en")} | ${r.cold.toLocaleString("en")} |`);
