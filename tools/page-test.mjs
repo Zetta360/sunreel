@@ -1,0 +1,107 @@
+// Opens build/web in Chrome, wide and as narrow as a phone, and fails if the page does not work. After tools/web.sh:
+// node tools/page-test.mjs [folder for pictures]. Needs Node 22. CHROME says where Chrome is, if not in the usual place.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+
+const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const web = new URL("../build/web/", import.meta.url), pictures = process.argv[2];
+const TYPES = { ".html": "text/html", ".css": "text/css", ".mjs": "text/javascript", ".wasm": "application/wasm", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".woff": "font/woff", ".txt": "text/plain" };
+const missing = [];
+const server = createServer((ask, answer) => {
+  const name = new URL(ask.url, "http://x").pathname.slice(1) || "index.html";
+  try {
+    const file = readFileSync(new URL(name, web));
+    answer.writeHead(200, { "content-type": TYPES[extname(name)] ?? "application/octet-stream" }).end(file);
+  } catch { if (name !== "favicon.ico") missing.push(name); answer.writeHead(404).end(); }
+});
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+
+/// Opens the page in a browser of its own, waits until it is ready and hands it to `check`.
+async function open(query, width, height, check) {
+  const home = mkdtempSync(join(tmpdir(), "sunreel-")), wrong = [];
+  const browser = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${home}`, "--no-first-run", "--disable-extensions", "--mute-audio", "--enable-unsafe-swiftshader", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const gone = new Promise((done) => browser.once("exit", done));
+  try {
+    const port = await new Promise((done, fail) => {
+      let said = "";
+      browser.on("error", fail);
+      browser.on("exit", () => fail(new Error(`Chrome did not start: ${said}`)));
+      browser.stderr.on("data", (d) => { said += d; const m = said.match(/ws:\/\/127\.0\.0\.1:(\d+)/); if (m) done(m[1]); });
+    });
+    const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(), wire = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
+    await new Promise((done, fail) => { wire.onopen = done; wire.onerror = fail; });
+    const waiting = new Map();
+    let last = 0;
+    wire.onmessage = ({ data }) => {
+      const m = JSON.parse(data);
+      if (m.method === "Runtime.exceptionThrown") wrong.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+      if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") wrong.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
+      waiting.get(m.id)?.(m.result ?? m); waiting.delete(m.id);
+    };
+    const send = (method, params = {}) => new Promise((done) => { waiting.set(++last, done); wire.send(JSON.stringify({ id: last, method, params })); });
+    const run = async (expression) => {
+      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+      return r.result?.value;
+    };
+    const picture = async () => (await send("Page.captureScreenshot", { format: "png" })).data;
+    await send("Runtime.enable"); await send("Page.enable");
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/index.html${query}` });
+    let result;
+    for (const until = Date.now() + 90000; Date.now() < until && result?.state !== "done" && !wrong.length; await sleep(200)) result = await run("window.result");
+    assert.ok(result?.state === "done", wrong.length ? `errors in the page: ${wrong.join("\n")}` : "the page is not ready after 90 seconds");
+    assert.equal(result.failed, undefined);
+    await check({ run, picture, result });
+    assert.deepEqual(wrong, [], "errors in the page");
+  } finally { browser.kill(); await gone; rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+}
+
+let failed = 0;
+for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "", 390, 844], ["wide, WebGL 2", "?backend=webgl2", 1280, 800]]) {
+  try {
+    let drawn;
+    await open(query, width, height, async ({ run, picture, result }) => {
+      drawn = result.backend;
+      if (query) assert.equal(result.backend, "webgl2");
+      assert.ok(result.times.length > 0, "the sun draws nothing");
+      assert.equal(await run("document.documentElement.scrollWidth"), width, "the page is wider than the window");
+
+      // The room is there: its part of the screen is neither empty nor all of one colour.
+      const png = await picture();
+      if (pictures) { mkdirSync(pictures, { recursive: true }); writeFileSync(join(pictures, `${name}.png`), Buffer.from(png, "base64")); }
+      const spread = await run(`(async () => {
+        const image = await createImageBitmap(await (await fetch("data:image/png;base64,${png}")).blob()), r = document.getElementById("view").getBoundingClientRect();
+        const g = new OffscreenCanvas(64, 40).getContext("2d");
+        g.drawImage(image, r.left + r.width * .2, r.top + r.height * .2, r.width * .6, r.height * .5, 0, 0, 64, 40);
+        const v = g.getImageData(0, 0, 64, 40).data.filter((_, i) => i % 4 === 0), mean = v.reduce((a, b) => a + b, 0) / v.length;
+        return Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length);
+      })()`);
+      assert.ok(spread > 8, `the room looks empty: ${spread}`);
+
+      // Every button that gives a file gives one of its kind.
+      const files = await run(`(async () => {
+        const got = [], make = URL.createObjectURL, all = [];
+        URL.createObjectURL = (b) => { got.push(b); return make(b); };
+        HTMLAnchorElement.prototype.click = function () { all.push([this.download, got.at(-1).text()]); };
+        document.getElementById("kit").click();
+        document.getElementById("build").click();
+        if (!document.getElementById("sheets").open) throw new Error("the sheets do not open");
+        document.querySelectorAll("[data-sheet]").forEach((b) => b.click());
+        return Promise.all(all.map(async ([n, t]) => [n, (await t).slice(0, 5), (await t).length]));
+      })()`);
+      const START = { pdf: "%PDF-", svg: "<svg ", dxf: "0\nSEC" };
+      assert.equal(files.length, 7);
+      for (const [file, start, size] of files) assert.ok(start === START[file.split(".").at(-1)] && size > 5000, `${file} is not what it should be`);
+    });
+    console.log(`ok      ${name} (${drawn})`);
+  } catch (x) { failed++; console.log(`FAILED  ${name}\n${x.message}`); }
+}
+server.close();
+if (missing.length) { failed++; console.log(`FAILED  files that are not there: ${[...new Set(missing)].join(", ")}`); }
+process.exitCode = failed ? 1 : 0;

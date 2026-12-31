@@ -101,6 +101,8 @@ in `build/js`, and `node --test js/test.mjs` tests it. It is not on npm yet.
 | `bench` | Compares where the sun stands with NASA and with 24 other packages. |
 | `examples/proof` | Draws the wall with nothing but exact rays, to check the live room against. |
 
+All tests run on GitHub for every pull request, see [tests.yml](.github/workflows/tests.yml).
+
 ## What was checked
 
 - The sun stands where NASA says, within 0.0005 degrees from 1973 to 2025. See [below](#how-exact-the-sun-is).
