@@ -153,10 +153,11 @@ better? Please tell us. What to know about the numbers:
 
 - **You will not see the difference on a wall.** The sun is 0.53 degrees wide, and most of these are good enough for that.
 - In four other draws Sunreel was first in both errors too.
-- The first five are all excellent, and most of what they are off comes from one thing. The axis of the Earth wobbles by some
-  metres, and NASA measures the azimuth from where it really points. Sunreel does the same with the mean place of the axis.
-- Sunreel's path of the sun is fitted to Horizons, and Horizons is the measure here, which
-  helps it a little. The moments of the comparison were not used for the fit.
+- The first five are all excellent. Part of what the other four are off, above all near the poles, is one small thing: the axis
+  of the Earth wobbles by some metres, and NASA measures the azimuth from where it really points. Sunreel does the same with
+  the mean place of the axis.
+- Sunreel's path of the sun is fitted to Horizons, and Horizons is the measure here, which helps it a little. The moments of
+  the comparison were not used for the fit.
 - Most of the others leave out one thing: the Earth does not turn as evenly as a clock. Sunreel has a table of that. How it
   will turn in the future is unknown to everybody, so the comparison ends with 2025.
 - Where a package can leave out the air, it was compared without it. Near the horizon, real air bends the light by up to
