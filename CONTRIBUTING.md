@@ -7,7 +7,7 @@ review. It can take a while, and some things will be declined. If they are, you 
 
 ## Where help counts most
 
-- **Build one.** Nobody has made a full-size window from these files yet. Cut or print a small piece, hold it into the
+- **Build one.** Nobody has tried this in real sun yet. Print the test kit from the page on clear film, hold it into the
   sun and show what happens. A photo and the measurements are worth more than any code, also if it does not work.
 - **Build something with it.** The package in `js` brings the calculation to any page or program. Tell us what is missing
   when you use it.

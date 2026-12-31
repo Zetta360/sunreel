@@ -69,7 +69,19 @@ export interface DesignOptions extends Where {
 export function design(options: DesignOptions): Design;
 
 /** A sheet as seen from outside, in millimetres and real size. */
-export interface Sheet { svg(): string; dxf(): string }
+export interface Sheet {
+  /** Outlines, for a cutter. */
+  svg(): string;
+  dxf(): string;
+  /** The bytes of a PDF, for a printer: black, with nothing printed where the light comes through. */
+  pdf(): Uint8Array;
+}
+
+/**
+ * A small kit to try the idea without waiting for the sun: a PDF with one page to read and two for clear film. Turned a
+ * little by hand, it shows one picture or the other. Both pictures must have the same size.
+ */
+export function testKit(first: Picture, second: Picture): Uint8Array;
 
 export interface Design {
   /** How far the sheets are apart, how wide a slit is, and how far it is to the next one, in metres. */

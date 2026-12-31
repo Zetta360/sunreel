@@ -1,0 +1,222 @@
+namespace sunreel
+
+// The sheets as a PDF in real size, black with clear holes, and a small kit to try the idea by hand.
+
+/// A page and what is drawn on it, in millimetres from its lower left corner.
+priv struct Page {
+    wide: f32
+    high: f32
+    ink: Vec<u8>
+}
+
+const POINTS: f32 = 72.0f32 / 25.4f32
+
+priv fn pdf(pages: view Vec<Page>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let starts: Vec<u64> = []
+    say(mut out, "%PDF-1.4\n")
+    begin(mut out, mut starts)
+    say(mut out, "<</Type/Catalog/Pages 2 0 R/ViewerPreferences<</PrintScaling/None>>>>\nendobj\n")
+    begin(mut out, mut starts)
+    say(mut out, "<</Type/Pages/Count ${pages.len()}/Kids[")
+    for i in 0..pages.len() { say(mut out, "${4u64 + i * 2u64} 0 R ") }
+    say(mut out, "]>>\nendobj\n")
+    begin(mut out, mut starts)
+    say(mut out, "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>\nendobj\n")
+    for i in 0..pages.len() {
+        begin(mut out, mut starts)
+        say(mut out, "<</Type/Page/Parent 2 0 R/Resources<</Font<</F 3 0 R>>>>/Contents ${5u64 + i * 2u64} 0 R/MediaBox[0 0 ")
+        put(mut out, pages[i].wide * POINTS)
+        say(mut out, " ")
+        put(mut out, pages[i].high * POINTS)
+        say(mut out, "]>>\nendobj\n")
+        begin(mut out, mut starts)
+        // From here on in millimetres.
+        let scale = "2.8346457 0 0 2.8346457 0 0 cm 0 g\n"
+        say(mut out, "<</Length ${scale.len() + pages[i].ink.len()}>>\nstream\n${scale}")
+        for k in 0..pages[i].ink.len() { out.push(pages[i].ink[k]) }
+        say(mut out, "\nendstream\nendobj\n")
+    }
+    let table = out.len()
+    say(mut out, "xref\n0 ${starts.len() + 1u64}\n0000000000 65535 f \n")
+    for i in 0..starts.len() {
+        let ten: u64 = 1000000000u64
+        while ten > 0u64 { out.push(48u8 + (starts[i] / ten % 10u64).to_u8()); ten = ten / 10u64 }
+        say(mut out, " 00000 n \n")
+    }
+    say(mut out, "trailer\n<</Size ${starts.len() + 1u64}/Root 1 0 R>>\nstartxref\n${table}\n%%EOF\n")
+    out
+}
+
+priv fn begin(mut out: Vec<u8>, mut starts: Vec<u64>) {
+    starts.push(out.len())
+    say(mut out, "${starts.len()} 0 obj\n")
+}
+
+/// Rounds the edges and not the size, so that neighbours neither overlap nor part.
+priv fn rect(mut ink: Vec<u8>, x0: f32, y0: f32, x1: f32, y1: f32) {
+    let a = std.f32.round(x0 * 100.0f32) / 100.0f32
+    let b = std.f32.round(y0 * 100.0f32) / 100.0f32
+    put(mut ink, a)
+    say(mut ink, " ")
+    put(mut ink, b)
+    say(mut ink, " ")
+    put(mut ink, std.f32.round(x1 * 100.0f32) / 100.0f32 - a)
+    say(mut ink, " ")
+    put(mut ink, std.f32.round(y1 * 100.0f32) / 100.0f32 - b)
+    say(mut ink, " re\n")
+}
+
+/// Black with the holes left out, its lower left corner at `x`, `y`.
+priv fn black(mut ink: Vec<u8>, sheet: view Sheet, x: f32, y: f32) {
+    rect(mut ink, x, y, x + sheet.wide, y + sheet.high)
+    for i in 0..sheet.cuts.len() {
+        let c = sheet.cuts[i]
+        rect(mut ink, x + c.x0, y + c.y0, x + c.x1, y + c.y1)
+    }
+    say(mut ink, "f*\n")
+}
+
+priv fn write(mut ink: Vec<u8>, x: f32, y: f32, size: f32, text: view str) {
+    say(mut ink, "BT /F ")
+    put(mut ink, size)
+    say(mut ink, " Tf ")
+    put(mut ink, x)
+    say(mut ink, " ")
+    put(mut ink, y)
+    say(mut ink, " Td (${text}) Tj ET\n")
+}
+
+/// A PDF in real size, as seen from outside: black, with nothing printed where the holes are.
+pub fn Sheet.pdf(s: view Sheet) -> Vec<u8> {
+    let ink: Vec<u8> = []
+    black(mut ink, s, 0.0f32, 0.0f32)
+    let pages: Vec<Page> = [Page { wide: s.wide, high: s.high, ink: move ink }]
+    pdf(pages)
+}
+
+// The kit. The slits stand upright, so it does not matter how high the sun is. Turning it by hand does what the sun does
+// in an hour, so a sheet that hangs a little to the side only changes how far to turn.
+
+pub const KIT_PITCH: f32 = 6.0f32
+/// Narrower than its half of the pitch, so that there is room for error before the pictures mix.
+pub const KIT_SLIT: f32 = 2.0f32
+pub const KIT_GAP: f32 = 10.0f32
+const KIT_WIDE: f32 = 260.0f32
+const KIT_HIGH: f32 = 172.0f32
+const KIT_COLUMNS: u32 = 40u32
+/// Light comes from above, so the slits begin higher than the pictures: enough for a sun of 60 degrees.
+const KIT_ABOVE: f32 = 20.0f32
+const KIT_BELOW: f32 = 6.0f32
+const KIT_CELL: f32 = 0.5f32
+
+/// The two sheets of the kit for two pictures of `w` x `h` bytes each. One of them shows when the kit is turned a little
+/// to one side, and the other when it is turned to the other side.
+pub fn kit(first: [u8], second: [u8], w: u32, h: u32) -> (Sheet, Sheet) {
+    let half = KIT_PITCH * 0.5f32
+    let left = (KIT_WIDE - KIT_COLUMNS.to_f32() * KIT_PITCH) * 0.5f32
+    let most_w = KIT_COLUMNS.to_f32() * KIT_PITCH
+    let most_h = KIT_HIGH - KIT_ABOVE - KIT_BELOW - 14.0f32
+    let shape = w.to_f32() / h.to_f32()
+    let wide = std.f32.min(most_w, most_h * shape)
+    let high = wide / shape
+    let from_x = (KIT_WIDE - wide) * 0.5f32
+    let from_y = 7.0f32 + KIT_BELOW + (most_h - high) * 0.5f32
+    let outer = Sheet { wide: KIT_WIDE, high: KIT_HIGH, cuts: [] }
+    let inner = Sheet { wide: KIT_WIDE, high: KIT_HIGH, cuts: [] }
+    let across = (half / KIT_CELL).to_u32()
+    let rows = std.f32.ceil(high / KIT_CELL).to_u32()
+    for i in 0..KIT_COLUMNS {
+        let x = left + i.to_f32() * KIT_PITCH
+        outer.cuts.push(Cut { x0: x + half - KIT_SLIT * 0.5f32, x1: x + half + KIT_SLIT * 0.5f32, y0: from_y - KIT_BELOW, y1: from_y + high + KIT_ABOVE })
+        for side in 0..2u32 {
+            let start = x + side.to_f32() * half
+            // Holes that stay the same from row to row become one.
+            let since: u32 = 0u32
+            let last: u32 = 0u32
+            for r in 0..(rows + 1u32) {
+                let now: u32 = 0u32
+                if r < rows {
+                    for k in 0..across {
+                        let u = (start + (k.to_f32() + 0.5f32) * KIT_CELL - from_x) / wide
+                        let v = 1.0f32 - (r.to_f32() + 0.5f32) * KIT_CELL / high
+                        if smooth(if side == 0u32 { first } else { second }, w, h, u, v) >= 127.5f32 { now = now | (1u32 << k) }
+                    }
+                }
+                if now == last { continue }
+                let k: u32 = 0u32
+                while k < across {
+                    if (last >> k) & 1u32 == 0u32 { k = k + 1u32; continue }
+                    let to = k
+                    while to < across && (last >> to) & 1u32 == 1u32 { to = to + 1u32 }
+                    inner.cuts.push(Cut { x0: start + k.to_f32() * KIT_CELL, x1: start + to.to_f32() * KIT_CELL, y0: from_y + since.to_f32() * KIT_CELL, y1: from_y + r.to_f32() * KIT_CELL })
+                    k = to
+                }
+                since = r
+                last = now
+            }
+        }
+    }
+    (outer, inner)
+}
+
+/// Between the pixels of a picture, 0 to 255. Dark outside it.
+priv fn smooth(px: [u8], w: u32, h: u32, u: f32, v: f32) -> f32 {
+    if u <= 0.0f32 || v <= 0.0f32 || u >= 1.0f32 || v >= 1.0f32 { return 0.0f32 }
+    let x = std.f32.clamp(u * w.to_f32() - 0.5f32, 0.0f32, w.to_f32() - 1.0f32)
+    let y = std.f32.clamp(v * h.to_f32() - 0.5f32, 0.0f32, h.to_f32() - 1.0f32)
+    let (x0, y0) = (x.to_u32(), y.to_u32())
+    let (x1, y1) = (std.num.min(x0 + 1u32, w - 1u32), std.num.min(y0 + 1u32, h - 1u32))
+    let (a, b) = (x - x0.to_f32(), y - y0.to_f32())
+    let top = px[(y0 * w + x0).to_u64()].to_f32() * (1.0f32 - a) + px[(y0 * w + x1).to_u64()].to_f32() * a
+    let low = px[(y1 * w + x0).to_u64()].to_f32() * (1.0f32 - a) + px[(y1 * w + x1).to_u64()].to_f32() * a
+    top * (1.0f32 - b) + low * b
+}
+
+/// The kit as three pages of A4: how it works on paper, and the two sheets for clear film.
+pub fn kit_pdf(first: [u8], second: [u8], w: u32, h: u32) -> Vec<u8> {
+    let (outer, inner) = kit(first, second, w, h)
+    let how: Vec<u8> = []
+    write(mut how, 25.0f32, 178.0f32, 11.0f32, "Sunreel, a kit to try by hand")
+    let lines: [str; 15] = [
+        "You need: this page on paper, pages 2 and 3 on clear film, stiff card about 10 mm thick, tape, and the sun.",
+        "",
+        "1.  Print at 100 %, not \"fit to page\". The line below must be 100 mm long.",
+        "2.  Pages 2 and 3 go on clear film that suits your printer. The wrong film can melt in a laser printer.",
+        "     Black must be really black. Hold it against a lamp. If much light comes through, put two prints on each other.",
+        "3.  Make a frame of card, 260 x 172 mm outside, 10 mm wide and 10 mm thick. Two layers of 5 mm foam board do it.",
+        "4.  Tape page 2 on one side and page 3 on the other. Both texts must be readable from the same side.",
+        "     Put the crosses exactly over each other. Above all, the sheets must not be turned against each other.",
+        "5.  Stand with the sun behind you, in front of a bright wall. Page 2 looks to the sun, page 3 to the wall.",
+        "     Hold the kit upright, about 70 cm from the wall.",
+        "6.  Turn it slowly to the left and to the right, like a door, by about 9 degrees. One picture goes, the other comes.",
+        "",
+        "Only stripes? Go further from the wall. Everything soft? Go closer. Both pictures at once? Line up the crosses again.",
+        "Never look at the sun, also not through the film.",
+        "Did it work, or not? Both help. Show it at github.com/Zetta360/sunreel",
+    ]
+    for i in 0..15u64 { write(mut how, 25.0f32, 162.0f32 - i.to_f32() * 7.5f32, 4.4f32, lines[i]) }
+    rect(mut how, 25.0f32, 30.0f32, 125.0f32, 30.5f32)
+    rect(mut how, 25.0f32, 27.0f32, 25.5f32, 33.5f32)
+    rect(mut how, 124.5f32, 27.0f32, 125.0f32, 33.5f32)
+    say(mut how, "f\n")
+    write(mut how, 129.0f32, 29.0f32, 4.4f32, "100 mm")
+    let pages: Vec<Page> = [Page { wide: 297.0f32, high: 210.0f32, ink: move how }, film(outer, "Page 2, slits. To the sun. You can read this from the side of the sun."), film(inner, "Page 3, pictures. To the wall. You can read this from the side of the sun.")]
+    pdf(pages)
+}
+
+priv fn film(sheet: view Sheet, text: view str) -> Page {
+    let ink: Vec<u8> = []
+    let (x, y) = ((297.0f32 - KIT_WIDE) * 0.5f32, 24.0f32)
+    black(mut ink, sheet, x, y)
+    // Crosses beside the corners, at the same places on both.
+    for k in 0..4u32 {
+        let cx = if k % 2u32 == 0u32 { x + 4.0f32 } else { x + KIT_WIDE - 4.0f32 }
+        let cy = if k < 2u32 { y - 5.0f32 } else { y + KIT_HIGH + 5.0f32 }
+        rect(mut ink, cx - 3.0f32, cy - 0.1f32, cx + 3.0f32, cy + 0.1f32)
+        rect(mut ink, cx - 0.1f32, cy - 3.0f32, cx + 0.1f32, cy + 3.0f32)
+        say(mut ink, "f\n")
+    }
+    write(mut ink, x + 12.0f32, y - 6.4f32, 4.2f32, text)
+    Page { wide: 297.0f32, high: 210.0f32, ink: move ink }
+}

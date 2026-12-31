@@ -131,6 +131,16 @@ export function design({ pictures, pitch, row = 0.008, scatter = true, gap = [0.
   return new Design(e, held, r, times);
 }
 
+/// A small kit for two pictures, to print on film and turn by hand in the sun. A PDF with three pages of A4.
+export function testKit(first, second) {
+  const a = grey(first, "the first picture"), b = grey(second, "the second picture"), { width: w, height: h } = first;
+  if (second.width !== w || second.height !== h) throw new RangeError("sunreel: both pictures must have the same size");
+  const e = start(), make = (out) => lend(e, [a, b, out], (p, pn, q, qn, o, on) => e.sunreel_kit(p, pn, q, qn, w, h, o, on) >>> 0);
+  const out = new Uint8Array(make(new Uint8Array(0)));
+  make(out);
+  return out;
+}
+
 class Design {
   #e; #held; #room; #times;
 
@@ -154,9 +164,10 @@ class Design {
     const file = (kind) => {
       const e = this.#program(), out = new Uint8Array(e.sunreel_sheet(this.#held, which, kind, 16, 0) >>> 0);
       lend(e, [out], (...o) => e.sunreel_sheet(this.#held, which, kind, ...o));
-      return new TextDecoder().decode(out);
+      return out;
     };
-    return { svg: () => file(0), dxf: () => file(1) };
+    const text = (kind) => new TextDecoder().decode(file(kind));
+    return { svg: () => text(0), dxf: () => text(1), pdf: () => file(2) };
   }
 
   /// What the sun draws on a surface of the room at a moment, as a picture with one byte per pixel.

@@ -9,7 +9,7 @@
 You write a word, draw a small film, or choose a clock. Sunreel works out two sheets with narrow slits for your window.
 At 11:30 the sun writes HELLO on the wall behind the room, an hour later SUN, and in between there are only patches of
 light, as under a tree. There is no projector and no power. The page shows it live in a room, with beams in the air and
-light that bounces off walls and floor, and gives you both sheets as files for a cutter or a printer.
+light that bounces off walls and floor, and gives you both sheets as files to print, and a small kit to try first.
 
 ![Two words woven into one sheet of strips. Where the light falls, only HELLO is left.](docs/sheet.png)
 
@@ -60,15 +60,24 @@ let .Some(screen) = window.screen([sunreel.Moment { to_sun: to_sun, picture: 0u3
 let file = screen.inner_sheet().svg("My window")
 ```
 
+## Try it with two sheets of film
+
+The page gives you a test kit, a PDF for A4. Print your first two pictures on clear film, hold them 10 mm apart in the sun
+and turn them a little by hand. One picture goes and the other comes, without waiting for the sun. A sheet that sits a
+little to the side does no harm here. It only changes how far you turn.
+
+A whole window has thousands of holes, often more than 30,000. That is too many to cut, so its sheets come as a PDF in real
+size too, black where no light may pass. SVG and DXF are there for small pieces.
+
 ## In JavaScript
 
 ```js
 const screen = design({ place, window, pictures: [{ at: new Date("2027-02-14T17:00+02:00"), image }] });
-const file = screen.inner.svg();
+const file = screen.inner.pdf();
 ```
 
 The package in [js](js) holds the calculation without the drawing, for browsers and Node. `tools/js.sh` puts it together
-in `build/js`, and `node --test js/test.mjs` tests it.
+in `build/js`, and `node --test js/test.mjs` tests it. It is not on npm yet.
 
 ## What is where
 
@@ -90,15 +99,20 @@ in `build/js`, and `node --test js/test.mjs` tests it.
   0.96. The rest is the bounced light, the armchair and the way the picture is brightened, which exact rays leave out.
 - The files of the JavaScript package were checked on their own: rays sent through nothing but the holes of both SVG files
   draw the pictures with a likeness of 0.96, neither mirrored nor mixed up.
+- The test kit was printed to pixels at 600 dpi and turned in simulated sun. Both pictures came out, one at a time, and also
+  with the sheets 1 mm to the side, a quarter of a degree crooked and 11 mm apart. No printed kit was tried yet.
 
 ## Limits
 
-- Nobody has built a full-size window from these files yet. Try a small piece first.
+- Nobody has built a full-size window from these files yet, and nobody has printed the kit. Try the kit first.
 - The sheets are taken as infinitely thin. Light that bends at narrow slits is not counted. For slits of about a
   millimetre and a few centimetres of distance that is small, but it is there.
 - The slits repeat, so the pictures come back some hours earlier and later. The page says when.
 - It takes a clear sky. In summer a high sun only reaches the floor through a window that looks south.
-- More pictures mean narrower slits and less light, and the sheets must be lined up more exactly.
+- More pictures mean narrower slits and less light, and the sheets must be lined up more exactly. In a simulated window of
+  1.4 x 1.3 m, one sheet 1 mm to the side did nothing to one picture, blurred two, and ruined eight.
+- A window does with one picture what a stencil does more simply and brighter. Two sheets pay off for several pictures, or
+  for one that should only show at its time.
 - The room is a box with some furniture, not yours. Furniture is not counted when the pictures are placed.
 - Tried in Chrome with WebGPU and WebGL 2 on a Mac, and in Safari in the simulators of an iPad and an iPhone. Firefox and slower devices
   have not been tried.

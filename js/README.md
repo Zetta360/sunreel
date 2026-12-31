@@ -6,11 +6,10 @@ You give it a place, a window and a picture for each moment. It works out two sh
 other in the window, they let the sunlight through so that it draws your pictures in the room. There is no projector and
 no power. [See it in the browser](https://zetta360.github.io/sunreel/).
 
-**This is a simulation.** Nobody has built a full-size window from these files yet. Try a small piece first.
+**This is a simulation.** Nobody has built a full-size window from these files yet. Try the test kit first.
 
-```sh
-npm install sunreel
-```
+It is not on npm yet. Until then, build it from the [source](https://github.com/Zetta360/sunreel) with `tools/js.sh` and
+install the folder `build/js`.
 
 It runs in browsers and in Node 20 or newer, and needs no other package.
 
@@ -33,13 +32,26 @@ const screen = design({
   pictures: [{ at: new Date("2027-02-14T17:00+02:00"), image: heart }],
 });
 
-writeFileSync("outer.svg", screen.outer.svg());
-writeFileSync("inner.svg", screen.inner.svg());
+writeFileSync("outer.pdf", screen.outer.pdf());
+writeFileSync("inner.pdf", screen.inner.pdf());
 console.log(`Hang them ${(screen.gap * 1000).toFixed(1)} mm apart.`);
 ```
 
-Both files are in real size and show the sheets as seen from outside. `dxf()` gives the same for a cutter. The outer
+Both files are in real size and show the sheets as seen from outside. They are black where no light may pass, to be printed
+on clear film. `svg()` and `dxf()` give the outlines for a cutter, but a whole window has far too many holes to cut. The outer
 sheet has the slits, and the inner one the pictures.
+
+## Try it by hand first
+
+```js
+import { testKit } from "sunreel";
+
+// `star` is a second picture, made like the heart above.
+writeFileSync("kit.pdf", testKit(heart, star));
+```
+
+This makes a PDF for A4: one page that says how, and two for clear film. Hold them 10 mm apart in the sun and turn them a
+little. One picture goes, the other comes. Both pictures need the same size, and simple shapes and short words work best.
 
 ## Words, in the browser
 
@@ -71,7 +83,8 @@ const screen = design({
 | `sunAt(date, { latitude, longitude })` | Where the sun stands: `height` above the horizon and `azimuth` from north over east, in degrees. |
 | `sunHours({ place, window, room, from })` | Looks through a day: when can the sun draw in this room, on which surface, and how large? Start here if you are unsure about the time. |
 | `design({ place, window, room, pictures })` | Works out the sheets. If it is not possible, the error says why. |
-| `screen.outer`, `screen.inner` | The sheets, each with `svg()` and `dxf()`. |
+| `screen.outer`, `screen.inner` | The sheets, each with `pdf()` to print, and `svg()` and `dxf()` to cut. |
+| `testKit(picture, picture)` | The kit to try by hand, as a PDF. |
 | `screen.gap`, `slit`, `pitch`, `width`, `height` | The sizes to build it. |
 | `screen.pictures` | Where in the room each picture lands and how large it is. |
 | `screen.minutes` | About how long a picture stays. |
