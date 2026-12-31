@@ -1,7 +1,7 @@
 import { BYTES } from "./wasm.js";
 
 const SIDES = ["back", "floor", "left", "right"];
-const DAY = 86400000, NOON = Date.UTC(2000, 0, 1, 12);
+const DAY = 86400000, NOON = Date.UTC(2000, 0, 1, 12), OLDEST = Date.UTC(1950, 0, 1), NEWEST = Date.UTC(2100, 0, 1);
 const daysOf = (at) => (+at - NOON) / DAY;
 
 let program = null;
@@ -45,7 +45,7 @@ function number(value, name, least, most) {
 
 function moment(at, name) {
   if (!(at instanceof Date) || Number.isNaN(+at)) throw new TypeError(`sunreel: ${name} must be a valid Date`);
-  if (at.getUTCFullYear() < 1950 || at.getUTCFullYear() > 2050) throw new RangeError(`sunreel: ${name} must be between 1950 and 2050`);
+  if (!(at.getTime() >= OLDEST && at.getTime() < NEWEST)) throw new RangeError(`sunreel: ${name} must be between 1950 and 2099`);
   return at;
 }
 
@@ -72,11 +72,35 @@ function grey(image, name) {
   return Uint8Array.from({ length: w * h }, (_, i) => (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11) * data[i * 4 + 3] / 255 + 0.5);
 }
 
+// The sun as seen from the middle of the Earth, eight days to a curve. The program works a curve out when it is first
+// needed, and after that only the few steps in `sunAt` are left. All 150 years together are less than 2 MB.
+const RAD = Math.PI / 180, CURVE = 8, FIRST = -18264, curves = [];
+const X0 = -0.9659258262890683, X1 = -0.7071067811865476, X2 = -0.25881904510252074;
+function curve(i) {
+  const out = new Float64Array(14);
+  lend(start(), [out], (...o) => start().sunreel_curve(FIRST + i * CURVE, ...o));
+  return (curves[i] = out);
+}
+let lastLatitude = 0, sin = 0, cos = 1;
+
 /// Where the sun stands: degrees above the horizon, and degrees from north over east.
+/// The same steps as `sun_at` in packages/sunreel/sun.blood, where they are explained.
 export function sunAt(at, place) {
-  const out = new Float64Array(2), [latitude, longitude] = latLon(place);
-  lend(start(), [out], (...o) => start().sunreel_sun(daysOf(moment(at, "at")), latitude, longitude, ...o));
-  return { height: out[0], azimuth: out[1] };
+  const time = at instanceof Date ? at.getTime() : NaN, latitude = place?.latitude, longitude = place?.longitude;
+  // All at once, because this is often called. What exactly is wrong is only looked up if something is.
+  if (!(time >= OLDEST && time < NEWEST && typeof latitude === "number" && typeof longitude === "number" && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) { latLon(place); moment(at, "at"); }
+  const days = (time - NOON) / DAY;
+  if (latitude !== lastLatitude) { sin = Math.sin(latitude * RAD); cos = Math.cos(latitude * RAD); lastLatitude = latitude; }
+  const i = Math.floor((days - FIRST) / CURVE), c = curves[i] ?? curve(i), x = (days - FIRST - i * CURVE) / (CURVE / 2) - 1;
+  const z = c[6] + (x - X0) * (c[7] + (x - X1) * (c[8] + (x - X2) * (c[9] + (x + X2) * (c[10] + (x + X1) * c[11]))));
+  let hour = c[0] + (x - X0) * (c[1] + (x - X1) * (c[2] + (x - X2) * (c[3] + (x + X2) * (c[4] + (x + X1) * c[5])))) + 2 * Math.PI * (days - Math.floor(days)) + longitude * RAD;
+  // A second more in UTC, and the Earth has turned a second further.
+  if (days >= c[13]) hour += 2 * Math.PI * 1.0027379 / 86400;
+  const level = Math.sqrt(1 - z * z), toward = level * Math.cos(hour);
+  const east = 0.0000015515 * cos - level * Math.sin(hour), north = cos * z - sin * toward + 0.0000426352 * 0.0067 * sin * cos;
+  const up = sin * z + cos * toward - 0.0000426352 * (1 - 0.00335 * sin * sin) / c[12];
+  const high = Math.atan2(up, Math.sqrt(east * east + north * north)) / RAD, azimuth = Math.atan2(east, north) / RAD;
+  return { height: high > -1 ? high + 0.017 / Math.tan((high + 10.3 / (high + 5.11)) * RAD) + 0.0000321 : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
 }
 
 /// Where a picture is best at one moment, or null if the sun can draw it nowhere.

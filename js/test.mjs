@@ -69,6 +69,55 @@ test("the sun stands where references say", () => {
   assert.ok(Math.min(sydney.azimuth, 360 - sydney.azimuth) < 3 && Math.abs(sydney.height - 32.7) < 0.3, JSON.stringify(sydney));
 });
 
+// From NASA's Horizons: moment, latitude, longitude, azimuth and height with refraction.
+const NASA = [
+  ["1975-01-30T12:00Z", 14.353, 50.033, 236.59979, 33.86627],
+  ["1978-05-01T04:29Z", 13.949, 47.308, 80.19382, 27.58756],
+  ["1980-07-04T23:54Z", -51.761, 131.857, 45.64979, 3.46692],
+  ["1985-03-13T12:25Z", -63.457, -2.016, 357.87365, 29.38450],
+  ["1989-08-05T07:23Z", -46.344, 21.167, 48.24613, 12.61243],
+  ["1991-02-20T08:40Z", 6.7, 16.474, 115.51605, 49.15813],
+  ["1994-03-30T04:01Z", 49.002, 165.299, 234.58825, 31.08654],
+  ["1997-07-08T02:24Z", 23.817, 82.677, 77.76016, 32.97021],
+  ["2000-08-11T03:24Z", 23.817, 82.677, 91.83581, 44.52046],
+  ["2006-01-14T13:17Z", 14.493, -41.716, 145.29905, 46.79138],
+  ["2010-05-27T10:09Z", 34.372, 22.808, 163.00838, 76.42462],
+  ["2012-03-13T13:01Z", -68.422, -88.211, 77.23668, 7.92988],
+  ["2014-08-20T19:05Z", -68.422, -88.211, 343.01246, 8.47372],
+  ["2019-01-12T08:45Z", 27.882, -6.831, 125.46079, 15.55787],
+  ["2023-10-07T00:33Z", -31.922, 106.552, 79.27966, 26.33712],
+  ["2027-06-10T00:53Z", -7.721, -125.404, 296.90448, 16.86127],
+  ["2029-12-17T19:59Z", 22.155, -69.609, 230.65398, 22.67349],
+  ["2032-10-05T22:02Z", -7.721, -125.404, 273.41769, 62.01084],
+  ["2035-10-15T05:22Z", 62.257, 127.986, 212.89925, 15.14825],
+  ["2038-11-30T21:30Z", -1.665, -115.259, 233.25000, 54.54132],
+  ["2043-04-15T04:32Z", 10.951, 77.527, 88.82100, 56.05194],
+  ["2046-07-03T06:30Z", -12.967, 126.616, 310.18337, 34.67368],
+  ["2048-10-30T15:52Z", -45.302, -58.165, 352.64065, 58.66908],
+  ["2054-10-17T23:56Z", 16.959, 131.672, 117.11364, 37.66829],
+];
+const apart = (a, b) => { const r = Math.PI / 180, v = ([az, h]) => [Math.cos(h * r) * Math.sin(az * r), Math.cos(h * r) * Math.cos(az * r), Math.sin(h * r)], p = v(a), q = v(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) / r; };
+
+test("the sun stands within a thousandth of a degree of where NASA says", () => {
+  for (const [at, latitude, longitude, azimuth, height] of NASA) {
+    const s = sunAt(new Date(at), { latitude, longitude }), off = apart([s.azimuth, s.height], [azimuth, height]);
+    assert.ok(off < 0.0006, `${at}: ${off}`);
+  }
+});
+
+test("the sun goes on evenly from one curve to the next and through a leap second", () => {
+  // 8 days share a curve. The first one starts on 29 December 1949 at noon.
+  const step = 8 * 864e5, borders = Array.from({ length: 6800 }, (_, i) => Date.UTC(1949, 11, 29, 12) + (i + 1) * step);
+  for (const t of [...borders.filter((_, i) => i % 7 === 0), Date.UTC(2017, 0, 1), Date.UTC(1972, 6, 1)]) {
+    const [a, b, c] = [-60000, 0, 60000].map((d) => { const s = sunAt(new Date(t + d), place); return [s.azimuth, s.height]; });
+    // A second of UTC is 0.004 degrees of turning, and nothing else may jump.
+    assert.ok(Math.abs(apart(a, b) - apart(b, c)) < (t % 864e5 ? 0.0002 : 0.0045), new Date(t).toISOString());
+  }
+  for (const wrong of [Date.UTC(1949, 11, 31), Date.UTC(2100, 0, 1), NaN]) assert.throws(() => sunAt(new Date(wrong), place), /sunreel: at must/);
+  assert.throws(() => sunAt(first, { latitude: 91, longitude: 0 }), /place.latitude/);
+  assert.throws(() => sunAt(first), /place.latitude/);
+});
+
 test("rays through the holes of the files draw the pictures", () => {
   const screen = two(), outer = holes(screen.outer.svg()), inner = holes(screen.inner.svg());
   assert.ok(outer.count > 500 && inner.count > 5000);

@@ -87,11 +87,12 @@ in `build/js`, and `node --test js/test.mjs` tests it. It is not on npm yet.
 | `packages/room` | The room, its furniture and the drawing. |
 | `examples/web`, `web` | The page. `engrave.mjs` prints its pictures as grain, `figures.mjs` moves them. |
 | `examples/js`, `js` | The package for JavaScript. |
+| `bench` | Compares where the sun stands with NASA and with others. |
 | `examples/proof` | Draws the wall with nothing but exact rays, to check the live room against. |
 
 ## What was checked
 
-- The sun stands where the worked example of NREL's solar position algorithm says, within 0.03 degrees.
+- The sun stands where NASA says, within 0.0005 degrees from 1973 to 2050. See [below](#how-exact-the-sun-is).
 - Rays from random points of the sun's disc, shot through both sheets, draw the pictures that were asked for. The same
   holds for sheets drawn from the cuts of the files alone, with all their bridges.
 - As much light arrives in the room as comes through the screen, and bounces neither lose nor add any.
@@ -101,6 +102,36 @@ in `build/js`, and `node --test js/test.mjs` tests it. It is not on npm yet.
   draw the pictures with a likeness of 0.96, neither mirrored nor mixed up.
 - The test kit was printed to pixels at 600 dpi and turned in simulated sun. Both pictures came out, one at a time, and also
   with the sheets 1 mm to the side, a quarter of a degree crooked and 11 mm apart. No printed kit was tried yet.
+
+## How exact the sun is
+
+Compared with [NASA's Horizons](https://ssd.jpl.nasa.gov/horizons/) at 7,634 moments from 1973 to 2050 and 60 places that
+were drawn at random:
+
+| | mean error | worst error | calls per second |
+|---|---|---|---|
+| **sunreel** | 0.00008° | 0.00048° | 8,799,000 |
+| suncalc 2.1.4 | 0.00432° | 0.01591° | 4,490,000 |
+| @litejs/sun 26.8.0 | 0.00434° | 0.01751° | 878,000 |
+| astronomy-engine 2.1.19 | 0.00097° | 0.00293° | 278,000 |
+| nrel-spa 2.2.0 | 0.00146° | 0.00747° | 189,000 |
+| nrel-spa, told NASA's air | 0.00099° | 0.00309° | 187,000 |
+| nrel-spa, told the air and how the Earth turned at each moment | 0.00011° | 0.00055° | 186,000 |
+
+Node 26 on an Apple M3 Pro. [bench/sun.mjs](bench/sun.mjs) draws new places and moments every time, so your numbers will
+differ a little. What to know about them:
+
+- **You will not see the difference.** The sun is 0.53 degrees wide. For a picture on a wall, all of these are good enough.
+- Most of the gain is one thing that others leave to you: the Earth does not turn as evenly as a clock. Sunreel has a table
+  of that. How it will turn in the future is unknown to everybody. The table ends in 2027 and stays there, as NASA's does.
+- Sunreel's path of the sun is fitted to Horizons, and Horizons is the judge here. The moments of the comparison were not
+  used for the fit, and `astronomy-engine` and `nrel-spa` are closest to it among the others too.
+- Near the horizon, real air bends the light by up to some tenths of a degree more or less than any of these say.
+- Above 60 degrees of latitude the last row and Sunreel are off by the same amount at the same moments.
+- The speed is for days that were asked for before. The first question about a new stretch of eight days takes about 16
+  millionths of a second. `suncalc` is smaller and does more: moon, sunrise and sunset.
+
+[tools/sun-table.mjs](tools/sun-table.mjs) makes the table from NASA's data. It should be run again once in a few years.
 
 ## Limits
 

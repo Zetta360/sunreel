@@ -23,13 +23,12 @@ priv fn space(room: [f32]) -> sunreel.Space {
     sunreel.Space { wide: room[3], high: room[5], deep: room[4], from: (room[4] - room[0]) * 0.5f32, to: (room[4] + room[0]) * 0.5f32, sill: room[2], top: room[2] + room[1] }
 }
 
-/// Writes height and azimuth of the sun in degrees.
-@export("sunreel_sun")
-pub fn sunreel_sun(days: f64, latitude: f64, longitude: f64, mut out: [f64]) -> u32 {
-    if out.len() != 2u64 { return 0u32 }
-    let s = sunreel.sun_at(days, latitude, longitude)
-    out[0] = s.height
-    out[1] = s.azimuth
+/// Writes the 14 numbers of `sunreel.sun_curve` for the eight days from `from` on.
+@export("sunreel_curve")
+pub fn sunreel_curve(from: f64, mut out: [f64]) -> u32 {
+    if out.len() != 14u64 { return 0u32 }
+    let curve = sunreel.sun_curve(from)
+    for i in 0..14u64 { out[i] = curve[i] }
     1u32
 }
 
