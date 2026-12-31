@@ -81,7 +81,9 @@ function curve(i) {
   lend(start(), [out], (...o) => start().sunreel_curve(FIRST + i * CURVE, ...o));
   return (curves[i] = out);
 }
-let lastLatitude = 0, sin = 0, cos = 1;
+// A sine of half turns, from -1 to 1. Good to a thousandth, and that is plenty for the wobble of the axis.
+const wave = (u) => { const y = 4 * u * (1 - Math.abs(u)); return y * (0.775 + 0.225 * Math.abs(y)); };
+let lastLatitude = NaN, lastLongitude = NaN, sin = 0, cos = 1, turned = 0, wobble = 0;
 
 /// Where the sun stands: degrees above the horizon, and degrees from north over east.
 /// The same steps as `sun_at` in packages/sunreel/sun.blood, where they are explained.
@@ -90,17 +92,25 @@ export function sunAt(at, place) {
   // All at once, because this is often called. What exactly is wrong is only looked up if something is.
   if (!(time >= OLDEST && time < NEWEST && typeof latitude === "number" && typeof longitude === "number" && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) { latLon(place); moment(at, "at"); }
   const days = (time - NOON) / DAY;
-  if (latitude !== lastLatitude) { sin = Math.sin(latitude * RAD); cos = Math.cos(latitude * RAD); lastLatitude = latitude; }
+  if (latitude !== lastLatitude || longitude !== lastLongitude) {
+    const u = longitude / 180, a = wave(u), b = wave(u > 0.5 ? u - 1.5 : u + 0.5);
+    sin = Math.sin(latitude * RAD); cos = Math.sqrt(1 - sin * sin);
+    const near = RAD / 3600 * sin / Math.max(cos, 0.02);
+    turned = longitude * RAD + (0.055 * a + 0.3205 * b) * near; wobble = (0.001677 * a + 0.00346 * b) / 365.25 * near;
+    lastLatitude = latitude; lastLongitude = longitude;
+  }
   const i = Math.floor((days - FIRST) / CURVE), c = curves[i] ?? curve(i), x = (days - FIRST - i * CURVE) / (CURVE / 2) - 1;
   const z = c[6] + (x - X0) * (c[7] + (x - X1) * (c[8] + (x - X2) * (c[9] + (x + X2) * (c[10] + (x + X1) * c[11]))));
-  let hour = c[0] + (x - X0) * (c[1] + (x - X1) * (c[2] + (x - X2) * (c[3] + (x + X2) * (c[4] + (x + X1) * c[5])))) + 2 * Math.PI * (days - Math.floor(days)) + longitude * RAD;
+  let hour = c[0] + (x - X0) * (c[1] + (x - X1) * (c[2] + (x - X2) * (c[3] + (x + X2) * (c[4] + (x + X1) * c[5])))) + 2 * Math.PI * (days - Math.floor(days)) + turned + wobble * days;
   // A second more in UTC, and the Earth has turned a second further.
   if (days >= c[13]) hour += 2 * Math.PI * 1.0027379 / 86400;
   const level = Math.sqrt(1 - z * z), toward = level * Math.cos(hour);
   const east = 0.0000015515 * cos - level * Math.sin(hour), north = cos * z - sin * toward + 0.0000426352 * 0.0067 * sin * cos;
   const up = sin * z + cos * toward - 0.0000426352 * (1 - 0.00335 * sin * sin) / c[12];
-  const high = Math.atan2(up, Math.sqrt(east * east + north * north)) / RAD, azimuth = Math.atan2(east, north) / RAD;
-  return { height: high > -1 ? high + 0.017 / Math.tan((high + 10.3 / (high + 5.11)) * RAD) + 0.0000321 : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
+  const flat = Math.sqrt(east * east + north * north), high = Math.atan2(up, flat) / RAD, azimuth = Math.atan2(east, north) / RAD;
+  // The air. The tangent of high + 10.3 / (high + 5.11) comes from up / flat and the small rest, which is quicker.
+  const rest = 10.3 / (high + 5.11) * RAD, small = rest + rest * rest * rest / 3;
+  return { height: high > -1 ? high + 0.017 * (flat - up * small) / (up + flat * small) + 0.0000321 : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
 }
 
 /// Where a picture is best at one moment, or null if the sun can draw it nowhere.
