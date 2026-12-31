@@ -1,6 +1,8 @@
 import { openRoom } from "./viewer.mjs";
 import { words, bird, fromFile, example, PAD } from "./pictures.mjs";
 import { CITIES, byZone, moment, clock, wayOf } from "./places.mjs";
+import { Plate, light as sunlit, paper } from "./engrave.mjs";
+import { figures } from "./figures.mjs";
 
 const $ = (id) => document.getElementById(id);
 const canvasBox = $("view");
@@ -67,8 +69,8 @@ function hang(p, first, step) {
   if (![p.pitch, 0.024, 0.032].some((pitch) => room.design({ ...ask, pitch }))) return false;
   scene = { ...p, times, facts: room.facts() };
   $("note").textContent = "";
-  $("span").textContent = `From ${clock(times[0])} to ${clock(times.at(-1))}.`;
-  $("build").disabled = false;
+  $("span").textContent = `from ${clock(times[0])} to ${clock(times.at(-1))}.`;
+  $("build").disabled = $("build-too").disabled = false;
   drawDay();
   return true;
 }
@@ -76,7 +78,7 @@ function hang(p, first, step) {
 function fail() {
   const sun = light.some((d) => d.on);
   $("note").textContent = sun ? "The sun cannot draw that many pictures at that time. Take fewer, or let the page find the best time under “Your window”." : `On this day the sun does not reach far enough into a window that looks ${wayOf(wish.facing)}. Turn the window or choose another day.`;
-  $("build").disabled = true;
+  $("build").disabled = $("build-too").disabled = true;
   drawDay();
   return false;
 }
@@ -89,11 +91,12 @@ const range = () => {
 };
 const thumb = (p, w, h) => {
   const c = Object.assign(document.createElement("canvas"), { width: w, height: h }), g = c.getContext("2d"), d = g.createImageData(w, h);
-  for (let i = 0; i < p.length; i++) { d.data[i * 4] = p[i]; d.data[i * 4 + 1] = p[i] * 0.86; d.data[i * 4 + 2] = p[i] * 0.62; d.data[i * 4 + 3] = 255; }
+  for (let i = 0; i < p.length; i++) { d.data[i * 4] = p[i]; d.data[i * 4 + 1] = p[i] * 0.69; d.data[i * 4 + 2] = p[i] * 0.13; d.data[i * 4 + 3] = 255; }
   g.putImageData(d, 0, 0);
   return c;
 };
 
+const arc = new Plate($("arc"));
 function drawDay() {
   const [a, b] = range(), t = $("time");
   t.min = a; t.max = b;
@@ -107,13 +110,17 @@ function drawDay() {
     m.onclick = () => { stop(); go(at); };
     marks.append(m);
   });
-  const c = $("arc"), r = devicePixelRatio, w = (c.width = c.clientWidth * r), h = (c.height = c.clientHeight * r), g = c.getContext("2d");
-  const top = Math.max(20, ...light.map((d) => d.high)), x = (m) => ((m - a) / (b - a)) * w, y = (deg) => h - 12 * r - (Math.max(deg, 0) / top) * (h - 18 * r);
-  // Where the sun draws on a wall, and fainter where only on the floor.
-  light.forEach((d, i) => { if (!d.on) return; g.fillStyle = d.on === "floor" ? "#ffcf8a12" : "#ffcf8a2c"; g.fillRect(x(i * GRID - 5), y(d.high), x(GRID) - x(0) + 0.5, h - 12 * r - y(d.high)); });
-  g.beginPath();
-  light.forEach((d, i) => g[i ? "lineTo" : "moveTo"](x(i * GRID), y(d.high)));
-  g.strokeStyle = "#ffcf8a70"; g.lineWidth = 1.5 * r; g.stroke();
+  // The height of the sun as grain: dense where it draws on a wall, thin where only on the floor or not at all.
+  arc.fit();
+  const g = arc.clear(), w = arc.w, h = arc.h - Math.round(13 / arc.grainSize), top = Math.max(20, ...light.map((d) => d.high));
+  for (let x = 0; x < w; x++) {
+    const d = light[Math.round((a + ((b - a) * x) / w) / GRID)];
+    if (!d || d.high <= 0) continue;
+    const up = (d.high / top) * (h - 4), wall = d.on && d.on !== "floor";
+    for (let y = 0; y < up; y += 2) { g.fillStyle = wall ? sunlit(0.1 + 0.42 * (y / up) ** 1.6) : paper(0.05 + 0.2 * (y / up) ** 2); g.fillRect(x, h - y - 2, 1, 2); }
+    g.fillStyle = wall ? sunlit(1) : paper(0.55); g.fillRect(x, Math.round(h - up), 1, 1);
+  }
+  arc.print();
 }
 
 function go(minutes, passes = 6) {
@@ -128,13 +135,14 @@ function go(minutes, passes = 6) {
 /// Plays fast where nothing happens and lingers where the sun draws.
 function play() {
   const [a, b] = range(), t = scene.times, step = t.length > 1 ? t[1] - t[0] : 60, film = step < 30;
-  const from = Math.max(a, t[0] - (film ? 20 : 45)), to = Math.min(b, t.at(-1) + (film ? 20 : 45));
+  const from = Math.max(a, t[0] - (film ? 20 : 45)), to = Math.min(b, t.at(-1) + (wish.kind === "clock" ? 0 : film ? 20 : 45));
   if (time >= to - 1 || time < from) go(from, 8);
   $("play").className = "on"; $("play").ariaLabel = "Pause";
   let last = performance.now();
   const id = (playing = Math.random());
   const tick = (now) => {
     if (playing !== id) return;
+    if (!seen) { last = now; return void requestAnimationFrame(tick); }
     const s = Math.min(0.05, (now - last) / 1000);
     last = now;
     const off = Math.min(...t.map((x) => Math.abs(x - time)));
@@ -154,7 +162,14 @@ const look = { eye: [0.8, 1.4, 4.6], yaw: 0, pitch: 0, fov: 62 };
 let turned = false;
 /// True if the pictures lie too far apart to show all, so the view goes along with the time.
 let follows = false;
-const narrow = () => innerWidth <= 760;
+const small = matchMedia("(max-width: 820px)");
+/// The size of the canvas, and the part of it that nothing covers.
+const box = () => ({ w: canvasBox.clientWidth, h: canvasBox.clientHeight });
+function free() {
+  const { w, h } = box(), at = canvasBox.getBoundingClientRect(), panel = $("maker").getBoundingClientRect();
+  if (small.matches) return { left: 14, right: w - 14, top: 44, bottom: h - 14 };
+  return { left: panel.right - at.left + 36, right: w - 40, top: 76, bottom: h - 150 };
+}
 /// Stands where both the beam and the picture can be seen.
 function stand() {
   turned = follows = false;
@@ -165,14 +180,12 @@ function stand() {
   const d = at.map((v, i) => v - look.eye[i]);
   look.yaw = Math.atan2(d[0], -d[2]); look.pitch = Math.atan2(d[1] * 0.5, Math.hypot(d[0], d[2]));
   look.fov = 60;
-  if (narrow() && all.length) {
-    const { yaw, pitch } = look;
-    if (fit(all)) return;
-    Object.assign(look, { yaw, pitch }); follows = true;
-    return void fit([placeNow()]);
-  }
-  // The panel covers the left, so the picture moves a little to the right.
-  look.yaw -= 0.2;
+  if (!all.length) return;
+  const { yaw, pitch } = look;
+  // On a small screen each picture gets all the room, and the view goes from one to the next.
+  if (fit(all) && (!small.matches || all.length === 1 || look.fov <= WIDE)) return;
+  Object.assign(look, { yaw, pitch }); follows = true;
+  fit([placeNow()]);
 }
 /// Where the picture of this minute is, on its way from one place to the next.
 function placeNow() {
@@ -182,11 +195,12 @@ function placeNow() {
   if (p.on !== q.on) return f < 0.5 ? p : q;
   return { on: p.on, ...Object.fromEntries(["x", "y", "z", "halfW", "halfH"].map((n) => [n, p[n] + (q[n] - p[n]) * f])) };
 }
-/// Turns and widens the view until these places fit between the title and the panel. False if they are too far apart.
+/// Turns and widens the view until these places fit into the free part. False if they are too far apart.
+const WIDE = 52, MOST = 84;
 function fit(all) {
   const corners = all.flatMap((p) => [-1, 1].flatMap((a) => [-1, 1].map((b) =>
     p.on === "floor" ? [p.x + b * p.halfH, p.y, p.z + a * p.halfW] : p.on === "back" ? [p.x, p.y + b * p.halfH, p.z + a * p.halfW] : [p.x + a * p.halfW, p.y + b * p.halfH, p.z])));
-  const bottom = $("maker").getBoundingClientRect().top - 12, top = Math.min(document.querySelector("header").getBoundingClientRect().bottom + 12, bottom - 90), left = 14, right = innerWidth - 14;
+  const { left, right, top, bottom } = free(), { w, h } = box();
   // Each step puts the middle where it belongs; turning changes the outline a little, so a few steps are needed.
   let need = 0;
   for (let i = 0; i < 12; i++) {
@@ -196,13 +210,13 @@ function fit(all) {
       return [(x * cy + z * sy) / depth, (y * cp - ahead * sp) / depth];
     });
     const [x0, x1, y0, y1] = [0, 1].flatMap((k) => [Math.min(...seen.map((q) => q[k])), Math.max(...seen.map((q) => q[k]))]);
-    need = (Math.atan(innerHeight / 2 / Math.min((right - left) / (x1 - x0), (bottom - top) / (y1 - y0))) * 360) / Math.PI;
-    look.fov = Math.max(60, Math.min(88, need));
-    const scale = innerHeight / 2 / Math.tan((look.fov * Math.PI) / 360);
-    look.yaw += Math.atan((x0 + x1) / 2) - Math.atan(((left + right) / 2 - innerWidth / 2) / scale);
-    look.pitch += Math.atan((y0 + y1) / 2) - Math.atan((innerHeight / 2 - (top + bottom) / 2) / scale);
+    need = (Math.atan(h / 2 / Math.min((right - left) / (x1 - x0), (bottom - top) / (y1 - y0))) * 360) / Math.PI;
+    look.fov = Math.max(WIDE, Math.min(MOST, need));
+    const scale = h / 2 / Math.tan((look.fov * Math.PI) / 360);
+    look.yaw += Math.atan((x0 + x1) / 2) - Math.atan(((left + right) / 2 - w / 2) / scale);
+    look.pitch += Math.atan((y0 + y1) / 2) - Math.atan((h / 2 - (top + bottom) / 2) / scale);
   }
-  return need <= 88;
+  return need <= MOST;
 }
 const target = () => { const c = Math.cos(look.pitch); return [look.eye[0] + Math.sin(look.yaw) * c, look.eye[1] + Math.sin(look.pitch), look.eye[2] - Math.cos(look.yaw) * c]; };
 const turn = (x, y) => { turned = true; look.yaw += x; look.pitch = Math.max(-1.2, Math.min(1.2, look.pitch + y)); want(0); };
@@ -211,14 +225,15 @@ canvasBox.onpointerdown = (e) => { canvasBox.setPointerCapture(e.pointerId); fin
 canvasBox.onpointermove = (e) => {
   const p = fingers.get(e.pointerId);
   if (!p) return;
-  const k = (look.fov / innerHeight) * (Math.PI / 180);
+  const k = (look.fov / box().h) * (Math.PI / 180);
   if (fingers.size === 1) turn(-(e.clientX - p[0]) * k, (e.clientY - p[1]) * k);
   else { const o = [...fingers].find(([id]) => id !== e.pointerId)[1], was = Math.hypot(p[0] - o[0], p[1] - o[1]), is = Math.hypot(e.clientX - o[0], e.clientY - o[1]); zoom(was / Math.max(is, 1)); }
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
 };
 canvasBox.onpointerup = canvasBox.onpointercancel = (e) => fingers.delete(e.pointerId);
 const zoom = (by) => { turned = true; look.fov = Math.max(18, Math.min(88, look.fov * by)); want(0); };
-canvasBox.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+// The page scrolls, so the wheel only zooms with a pinch or the control key.
+canvasBox.addEventListener("wheel", (e) => { if (!e.ctrlKey) return; e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
 canvasBox.onkeydown = (e) => {
   const way = { ArrowLeft: [-0.06, 0], ArrowRight: [0.06, 0], ArrowUp: [0, 0.05], ArrowDown: [0, -0.05] }[e.key];
   if (way) { e.preventDefault(); turn(...way); } else if (e.key === "+" || e.key === "-") zoom(e.key === "+" ? 0.92 : 1.08);
@@ -227,6 +242,9 @@ canvasBox.onkeydown = (e) => {
 // ---------------------------------------------------------------- drawing the room
 
 let asked = 0, passes = 0, rest = 0;
+/// Nothing is drawn while the room is out of sight.
+let seen = true;
+new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) want(0); }).observe(canvasBox);
 /// Draws soon. After the sun moved, the light needs a few more frames to settle.
 function want(more) {
   passes = Math.max(passes, more);
@@ -235,7 +253,7 @@ function want(more) {
 }
 function frameNow() {
   asked = 0;
-  if (!room) return;
+  if (!room || !seen) return;
   const n = passes || (rest ? 1 : 0);
   passes = 0;
   if (rest) rest--;
@@ -245,8 +263,8 @@ function frameNow() {
 let moment0 = 0;
 
 function fitCanvas() {
-  const r = Math.min(devicePixelRatio, 2, Math.sqrt(3.2e6 / (innerWidth * innerHeight)));
-  return [Math.max(64, Math.round(innerWidth * r)), Math.max(64, Math.round(innerHeight * r))];
+  const { w, h } = box(), r = Math.min(devicePixelRatio, 2, Math.sqrt(3.2e6 / Math.max(1, w * h)));
+  return [Math.max(64, Math.round(w * r)), Math.max(64, Math.round(h * r))];
 }
 let turnOf = 0;
 /// Builds the room anew, after the window changed or the graphics chip gave up.
@@ -269,7 +287,8 @@ async function renew(keepView) {
     const deep = Math.max(wish.wide + 2.4, 5.2), near = scene.facts.places.some((p) => p.on === "right" || (p.on !== "left" && p.z + p.halfW > deep - 1.3)), far = scene.facts.places.some((p) => p.on === "left" || (p.on !== "right" && p.z - p.halfW < 1.3));
     const want = near && far ? 2 : near ? 1 : far ? 0 : order;
     if (want !== order) { order = want; return build(keepView); }
-    if (!keepView || (narrow() && !turned)) stand();
+    if (!keepView || !turned) stand();
+    tell();
   }
   // A new design shows itself: the sun goes to the picture closest to where it was.
   go(scene ? scene.times.reduce((p, t) => (Math.abs(t - time) < Math.abs(p - time) ? t : p)) : time, 24);
@@ -277,15 +296,28 @@ async function renew(keepView) {
 }
 let soon = 0;
 const later = (keepView = true) => { clearTimeout(soon); soon = setTimeout(() => renew(keepView), 160); };
-function broken(x) { console.error(x); $("note").textContent = "The room could not be drawn on this device. It needs WebGPU or WebGL 2."; }
-addEventListener("resize", () => { if (!room) return; room.resize(...fitCanvas()); if (scene && !turned) stand(); drawDay(); want(0); });
+function broken(x) { console.error(x); $("note").textContent = "The room could not be drawn on this device. It needs WebGPU or WebGL 2."; $("build").disabled = $("build-too").disabled = $("play").disabled = true; }
+new ResizeObserver(() => { if (!room || !scene) return; room.resize(...fitCanvas()); if (!turned) stand(); drawDay(); want(0); }).observe(canvasBox);
+
+/// Tells the rest of the page about a new design.
+function tell() {
+  const f = scene.facts, mm = (x, n) => `${(x * 1000).toFixed(n)} mm`;
+  document.querySelectorAll(".gap").forEach((e) => (e.textContent = mm(f.gap, 1)));
+  document.querySelectorAll(".slit").forEach((e) => (e.textContent = mm(f.slit, 2)));
+  document.querySelectorAll(".pitch").forEach((e) => (e.textContent = mm(f.pitch, 0)));
+  document.querySelectorAll(".when").forEach((e) => (e.textContent = clock(scene.times[0])));
+  page.turn++;
+  refresh();
+}
+const page = { get room() { return room; }, get scene() { return scene; }, get wish() { return wish; }, get at0() { return moment0; }, turn: 0 };
+const refresh = figures(page);
 
 // ---------------------------------------------------------------- the panel
 
 function describe() {
   const city = CITIES.find((c) => Math.abs(c.latitude - wish.lat) < 0.02 && Math.abs(c.longitude - wish.lon) < 0.02);
   const day = new Date(wish.date + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
-  $("place-now").textContent = `${city?.name ?? `${wish.lat}, ${wish.lon}`}, ${day}. The window looks ${wayOf(wish.facing)}.`;
+  $("place-now").textContent = `${city?.name ?? `${wish.lat}, ${wish.lon}`}, ${day}. the window looks ${wayOf(wish.facing)}.`.toLowerCase();
   $("city").value = city?.name ?? "";
   $("lat").value = wish.lat; $("lon").value = wish.lon; $("date").value = wish.date; $("facing").value = wish.facing; $("way").textContent = wayOf(wish.facing);
   for (const k of ["wide", "high", "sill", "away"]) $(k).value = wish[k];
@@ -314,7 +346,7 @@ const pad = $("pad"), ink = pad.getContext("2d", { willReadFrequently: true });
 function showPad() {
   const d = ink.createImageData(PAD.w, PAD.h), before = frames[frame - 1];
   // The picture before shines through, as on tracing paper.
-  for (let i = 0; i < frames[frame].length; i++) { const v = frames[frame][i], o = before ? before[i] * 0.22 : 0; d.data.set([Math.max(v, o), Math.max(v * 0.93, o * 0.7), Math.max(v * 0.8, o * 0.4), 255], i * 4); }
+  for (let i = 0; i < frames[frame].length; i++) { const v = frames[frame][i], o = before ? before[i] * 0.22 : 0; d.data.set([Math.max(v, o), Math.max(v * 0.69, o * 0.6), Math.max(v * 0.13, o * 0.5), 255], i * 4); }
   ink.putImageData(d, 0, 0);
   $("frames").replaceChildren(...frames.map((f, i) => { const b = document.createElement("button"); b.type = "button"; b.setAttribute("aria-pressed", i === frame); b.setAttribute("aria-label", `Picture ${i + 1}`); b.append(thumb(f, PAD.w, PAD.h)); b.onclick = () => { frame = i; showPad(); if (scene?.times[i] !== undefined) go(scene.times[i]); }; return b; }));
   $("drop").disabled = frames.length < 2; $("add").disabled = frames.length >= 12;
@@ -342,13 +374,13 @@ $("file").onchange = async () => { const f = $("file").files[0]; $("file").value
 
 // ---------------------------------------------------------------- the sheets
 
+$("build-too").onclick = () => $("build").click();
 $("build").onclick = () => {
   stop();
   const f = room.facts(), mm = (x, n = 1) => `${(x * 1000).toFixed(n)} mm`;
   $("sizes").textContent = `Each ${Math.round((wish.wide - 0.1) * 100)} × ${Math.round((wish.high - 0.1) * 100)} cm, ${mm(f.gap)} apart. The outer one has a slit of ${mm(f.slit, 2)} every ${mm(f.pitch, 0)}. The pictures are ${Math.round(f.places[0].halfW * 200)} cm wide on the ${{ back: "wall opposite the window", left: "left wall", right: "right wall", floor: "floor" }[f.places[0].on]}.`;
-  document.querySelector(".gap").textContent = mm(f.gap);
   document.querySelector(".half").textContent = mm(f.slit / 2, 2);
-  document.querySelector(".slip").textContent = `${Math.max(1, Math.round(f.stay / 2))} minutes`;
+  document.querySelector(".slip").textContent = ((n) => `${n} minute${n > 1 ? "s" : ""}`)(Math.max(1, Math.round(f.stay / 2)));
   // The same light falls through the same slits again after one pitch.
   const back = (f.stay * f.pitch) / f.slit / 60;
   $("back").textContent = back < 12 ? `On the same day the pictures come again about ${back.toFixed(back < 3 ? 1 : 0)} hours earlier and later, if the sun still reaches the window. Then they lie elsewhere and are partly cut off.` : "";
@@ -370,7 +402,7 @@ function detail(f) {
   // Around the middle of the first picture's holes, 240 mm wide.
   const x0 = inner.reduce((s, q) => s + q[0], 0) / inner.length - 120, k = w / 240, y0 = inner.reduce((s, q) => s + q[1], 0) / inner.length - h / k / 2;
   const put = (list, colour) => { g.fillStyle = colour; for (const [a, b, e, d] of list) if (e > x0 && a < x0 + 240 && d > y0 && b < y0 + h / k) g.fillRect((a - x0) * k, (b - y0) * k, (e - a) * k, (d - b) * k); };
-  put(outer, "#4aa3ff66"); put(inner, "#ffdca8");
+  put(outer, "#e9e4da52"); put(inner, "#ffb020");
 }
 document.querySelectorAll("[data-sheet]").forEach((b) => (b.onclick = () => {
   const kind = +b.dataset.kind, a = document.createElement("a");
