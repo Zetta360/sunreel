@@ -2,7 +2,19 @@
 
 # Sunreel
 
-**Tell the sun what to draw on your wall, and at what time.** Two dark sheets in the window do the rest.
+**Know where the sun is, for any place and any minute, with one call in JavaScript.** Turn blinds and solar panels, light a
+3D room like the real one, or find the right minute for a photo.
+
+```js
+import { sunAt } from "./sun.js";
+
+sunAt(new Date("2027-06-21T12:30+03:00"), { latitude: 44.43, longitude: 26.1 }); // { height: 66.887, azimuth: 151.358 }
+```
+
+[Get sun.js](https://zetta360.github.io/sunreel/sun.js): one file of 31 KB, free, for browsers and Node, from 1950 to 2099. It
+needs nothing else. [How to use it](js/README.md).
+
+**And tell the sun what to draw on your wall, and at what time.** Two dark sheets in the window do the rest.
 
 **[Open it in the browser ↗](https://zetta360.github.io/sunreel/)** or [watch the film](https://zetta360.github.io/sunreel/film.mp4), 51 seconds with sound.
 
@@ -27,7 +39,7 @@ To hit the wall at the right minute, Sunreel has to know where the sun stands. W
 all that we found and could run, and measured them all against NASA's data. **It came first in mean error, in worst
 error, and in speed once it runs.** At the start it is second.
 [All 25, and what to know about the numbers](#how-exact-the-sun-is). You can use it on its own, with `sunAt` in the
-[package for JavaScript](js/README.md): one file of 31 KB that needs nothing else.
+[package for JavaScript](js/README.md): the same file as above.
 
 ## How it works
 

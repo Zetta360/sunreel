@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const web = new URL("../build/web/", import.meta.url), pictures = process.argv[2];
-const TYPES = { ".html": "text/html", ".css": "text/css", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".woff": "font/woff", ".txt": "text/plain" };
+const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".woff": "font/woff", ".txt": "text/plain" };
 const missing = [];
 const server = createServer((ask, answer) => {
   const name = new URL(ask.url, "http://x").pathname.slice(1) || "index.html";
@@ -102,6 +102,10 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
       assert.deepEqual(best.before, best.now, "the numbers in index.html are not those of results.json");
       assert.deepEqual([best.race, best.all], [8, best.count]);
       assert.match(best.says, /^the next best, /);
+
+      // The page gives away the sun as a file. It works, and says the same as NASA's Horizons for Bucharest.
+      const sun = await run(`import(new URL(document.querySelector("a[download]").href)).then(({ sunAt }) => sunAt(new Date("2027-06-21T09:30Z"), { latitude: 44.43, longitude: 26.1 }))`);
+      assert.ok(Math.abs(sun.height - 66.887409) < 0.001 && Math.abs(sun.azimuth - 151.358237) < 0.001, `sun.js is off: ${JSON.stringify(sun)}`);
 
       // Every button that gives a file gives one of its kind.
       const files = await run(`(async () => {
