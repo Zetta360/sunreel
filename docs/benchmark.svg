@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#a89f90" font-size="17" role="img" aria-label="Sunreel is the most exact and the fastest of 25 packages that say where the sun stands">
+<defs><radialGradient id="g"><stop offset="0" stop-color="#ffc24d" stop-opacity=".55"/><stop offset="1" stop-color="#ffc24d" stop-opacity="0"/></radialGradient></defs>
+<rect width="1200" height="760" rx="14" fill="#14110d"/>
+<text x="56.0" y="62.0" font-size="34" font-weight="650" fill="#f6efe2">Where is the sun? First of 25, in all three.</text>
+<text x="56.0" y="132.0" font-size="38" font-weight="650" fill="#ffc24d">0.00007°</text>
+<text x="56.0" y="160.0" font-size="18" fill="#f6efe2">mean error</text>
+<text x="56.0" y="184.0" font-size="16">next best 0.00010°</text>
+<text x="428.0" y="132.0" font-size="38" font-weight="650" fill="#ffc24d">0.00031°</text>
+<text x="428.0" y="160.0" font-size="18" fill="#f6efe2">worst error</text>
+<text x="428.0" y="184.0" font-size="16">next best 0.00040°</text>
+<text x="800.0" y="132.0" font-size="38" font-weight="650" fill="#ffc24d">5.2 million</text>
+<text x="800.0" y="160.0" font-size="18" fill="#f6efe2">calls per second</text>
+<text x="800.0" y="184.0" font-size="16">next best 3.8 million</text>
+<path d="M96 316.7H1160" stroke="#2e2820"/>
+<text x="84.0" y="322.7" text-anchor="end" font-size="15">0.0001°</text>
+<path d="M96 407.8H1160" stroke="#2e2820"/>
+<text x="84.0" y="413.8" text-anchor="end" font-size="15">0.001°</text>
+<path d="M96 498.9H1160" stroke="#2e2820"/>
+<text x="84.0" y="504.9" text-anchor="end" font-size="15">0.01°</text>
+<path d="M96 590.0H1160" stroke="#2e2820"/>
+<text x="84.0" y="596.0" text-anchor="end" font-size="15">0.1°</text>
+<path d="M189.9 262V672" stroke="#2e2820"/>
+<text x="189.9" y="696.0" text-anchor="middle" font-size="15">10,000</text>
+<path d="M502.8 262V672" stroke="#2e2820"/>
+<text x="502.8" y="696.0" text-anchor="middle" font-size="15">100,000</text>
+<path d="M815.8 262V672" stroke="#2e2820"/>
+<text x="815.8" y="696.0" text-anchor="middle" font-size="15">1 million</text>
+<path d="M1128.7 262V672" stroke="#2e2820"/>
+<text x="1128.7" y="696.0" text-anchor="middle" font-size="15">10 million</text>
+<text x="96.0" y="248.0" font-size="15">↑ more exact, mean error</text>
+<text x="1160.0" y="720.0" text-anchor="end" font-size="15">calls per second, faster →</text>
+<circle cx="421.6" cy="315.1" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="262.0" cy="319.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="681.0" cy="322.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="405.9" cy="342.5" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="175.6" cy="407.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="159.6" cy="407.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="675.4" cy="408.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="601.7" cy="408.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="566.7" cy="408.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="546.6" cy="408.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="543.6" cy="408.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="548.6" cy="409.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="397.3" cy="439.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="360.1" cy="440.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="643.7" cy="444.3" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="755.7" cy="453.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="964.3" cy="463.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="745.9" cy="466.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="952.7" cy="469.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="601.0" cy="480.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="994.4" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="994.3" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="996.9" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="996.9" cy="636.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<text x="421.6" y="299.1" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">Swiss Ephemeris</text>
+<text x="262.0" y="347.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">js-ephemeris-lite</text>
+<text x="681.0" y="306.2" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">ephemera, with NASA's DE440</text>
+<text x="159.6" y="391.9" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">caelus</text>
+<text x="601.7" y="392.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">astronomy-engine</text>
+<text x="542.6" y="434.9" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">nrel-spa and others</text>
+<text x="964.3" y="447.6" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc</text>
+<text x="731.9" y="471.7" text-anchor="end" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">@litejs/sun</text>
+<text x="994.4" y="617.4" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc 1, in four packages</text>
+<circle cx="1041.0" cy="301.4" r="62" fill="url(#g)"/>
+<circle cx="1041.0" cy="301.4" r="13" fill="#ffc24d"/>
+<text x="1015.0" y="309.4" text-anchor="end" font-size="26" font-weight="650" fill="#f6efe2">sunreel</text>
+<text x="56.0" y="742.0" font-size="15">7,695 random moments from 1973 to 2025, measured against NASA's data. Apple M3 Pro, Node 26. Both scales go by powers of ten.</text>
+</svg>

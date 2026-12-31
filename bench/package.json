@@ -4,9 +4,32 @@
   "type": "module",
   "description": "Compares where Sunreel and others say the sun stands with NASA. Not part of the package.",
   "dependencies": {
+    "@astrologer/ephemera": "1.4.0",
+    "@astrologer/ephemera-de440": "1.4.0",
+    "@astronomy-bundle/core": "9.38.0",
+    "@astronomy-bundle/sun": "9.38.0",
+    "@ifc-lite/solar": "1.15.7",
     "@litejs/sun": "26.8.0",
+    "@math.gl/sun": "4.1.1",
+    "@observerly/astrometry": "0.79.0",
+    "@openwaters/almanac": "0.16.1",
+    "@ricemath/solar": "0.1.2",
+    "@tubular/astronomy": "3.5.6",
+    "astronomy-bundle": "7.7.7",
     "astronomy-engine": "2.1.19",
+    "caelus": "0.29.0",
+    "js-ephemeris-lite": "1.5.0",
+    "meeusjs": "1.0.4",
+    "moment": "2.31.0",
     "nrel-spa": "2.2.0",
-    "suncalc": "2.1.4"
+    "open-ephemeris": "0.2.0",
+    "solar-spa": "3.0.0",
+    "sun-position_grena3": "1.1.1",
+    "suncalc": "2.1.4",
+    "suncalc-ts": "3.1.2",
+    "suncalc2": "1.8.1",
+    "suncalc3": "2.0.5",
+    "sunrise-sunset-js": "4.0.0",
+    "swisseph-wasm": "1.1.0"
   }
 }
