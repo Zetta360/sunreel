@@ -99,10 +99,10 @@ function drawDay() {
   t.min = a; t.max = b;
   const marks = $("marks");
   marks.replaceChildren();
-  const wideOne = scene ? (26 * scene.w) / scene.h + 6 : 0, many = scene && (scene.times.length > 6 || (scene.times.length > 1 && ((scene.times[1] - scene.times[0]) / (b - a)) * marks.clientWidth < wideOne));
+  const wideOne = scene ? (26 * scene.w) / scene.h + 6 : 0, many = scene && (scene.times.length > 6 || wideOne > marks.clientWidth / 2 || (scene.times.length > 1 && ((scene.times[1] - scene.times[0]) / (b - a)) * marks.clientWidth < wideOne));
   scene?.times.forEach((at, i) => {
     const m = document.createElement("button");
-    m.type = "button"; m.style.left = `${((at - a) / (b - a)) * 100}%`; m.title = clock(at); m.setAttribute("aria-label", `Go to ${clock(at)}`);
+    m.type = "button"; m.style.left = many ? `${((at - a) / (b - a)) * 100}%` : `clamp(${wideOne / 2}px, ${((at - a) / (b - a)) * 100}%, 100% - ${wideOne / 2}px)`; m.title = clock(at); m.setAttribute("aria-label", `Go to ${clock(at)}`);
     if (many) m.className = "small"; else m.append(thumb(scene.pictures[i], scene.w, scene.h));
     m.onclick = () => { stop(); go(at); };
     marks.append(m);
@@ -121,6 +121,7 @@ function go(minutes, passes = 6) {
   time = Math.min(b, Math.max(a, minutes));
   $("time").value = time;
   $("now").textContent = clock(time);
+  if (follows && !turned && scene) stand();
   want(passes);
 }
 
@@ -149,22 +150,62 @@ function stop() { playing = 0; $("play").className = ""; $("play").ariaLabel = "
 // ---------------------------------------------------------------- looking around
 
 const look = { eye: [0.8, 1.4, 4.6], yaw: 0, pitch: 0, fov: 62 };
+/// True once the visitor chose where to look: from then on a new word does not move the view.
+let turned = false;
+/// True if the pictures lie too far apart to show all, so the view goes along with the time.
+let follows = false;
+const narrow = () => innerWidth <= 760;
 /// Stands where both the beam and the picture can be seen.
 function stand() {
+  turned = follows = false;
   const deep = Math.max(wish.wide + 2.4, 5.2), all = scene?.facts.places ?? [], n = Math.max(1, all.length);
   const at = all.length ? ["x", "y", "z"].map((k) => all.reduce((s, p) => s + p[k], 0) / n) : [wish.away, 1.1, deep / 2];
   const side = all.length && all[0].on !== "back";
   look.eye = [wish.away * (side ? 0.6 : 0.2), 1.45, at[2] < deep * 0.62 ? deep - 0.55 : 0.55];
   const d = at.map((v, i) => v - look.eye[i]);
   look.yaw = Math.atan2(d[0], -d[2]); look.pitch = Math.atan2(d[1] * 0.5, Math.hypot(d[0], d[2]));
-  // On a narrow page the panel covers the lower half, so the picture moves up.
-  if (innerWidth <= 760) look.pitch = Math.atan2(d[1], Math.hypot(d[0], d[2])) - 0.32;
-  look.fov = innerWidth < 760 ? 74 : 60;
+  look.fov = 60;
+  if (narrow() && all.length) {
+    const { yaw, pitch } = look;
+    if (fit(all)) return;
+    Object.assign(look, { yaw, pitch }); follows = true;
+    return void fit([placeNow()]);
+  }
   // The panel covers the left, so the picture moves a little to the right.
-  if (innerWidth >= 760) look.yaw -= 0.2;
+  look.yaw -= 0.2;
+}
+/// Where the picture of this minute is, on its way from one place to the next.
+function placeNow() {
+  const t = scene.times, all = scene.facts.places, k = Math.max(0, t.findLastIndex((at) => at <= time)), p = all[k], q = all[k + 1];
+  if (!q || time <= t[k]) return p;
+  const f = (time - t[k]) / (t[k + 1] - t[k]);
+  if (p.on !== q.on) return f < 0.5 ? p : q;
+  return { on: p.on, ...Object.fromEntries(["x", "y", "z", "halfW", "halfH"].map((n) => [n, p[n] + (q[n] - p[n]) * f])) };
+}
+/// Turns and widens the view until these places fit between the title and the panel. False if they are too far apart.
+function fit(all) {
+  const corners = all.flatMap((p) => [-1, 1].flatMap((a) => [-1, 1].map((b) =>
+    p.on === "floor" ? [p.x + b * p.halfH, p.y, p.z + a * p.halfW] : p.on === "back" ? [p.x, p.y + b * p.halfH, p.z + a * p.halfW] : [p.x + a * p.halfW, p.y + b * p.halfH, p.z])));
+  const bottom = $("maker").getBoundingClientRect().top - 12, top = Math.min(document.querySelector("header").getBoundingClientRect().bottom + 12, bottom - 90), left = 14, right = innerWidth - 14;
+  // Each step puts the middle where it belongs; turning changes the outline a little, so a few steps are needed.
+  let need = 0;
+  for (let i = 0; i < 12; i++) {
+    const cy = Math.cos(look.yaw), sy = Math.sin(look.yaw), cp = Math.cos(look.pitch), sp = Math.sin(look.pitch);
+    const seen = corners.map((c) => {
+      const [x, y, z] = c.map((v, k) => v - look.eye[k]), ahead = x * sy - z * cy, depth = Math.max(0.1, ahead * cp + y * sp);
+      return [(x * cy + z * sy) / depth, (y * cp - ahead * sp) / depth];
+    });
+    const [x0, x1, y0, y1] = [0, 1].flatMap((k) => [Math.min(...seen.map((q) => q[k])), Math.max(...seen.map((q) => q[k]))]);
+    need = (Math.atan(innerHeight / 2 / Math.min((right - left) / (x1 - x0), (bottom - top) / (y1 - y0))) * 360) / Math.PI;
+    look.fov = Math.max(60, Math.min(88, need));
+    const scale = innerHeight / 2 / Math.tan((look.fov * Math.PI) / 360);
+    look.yaw += Math.atan((x0 + x1) / 2) - Math.atan(((left + right) / 2 - innerWidth / 2) / scale);
+    look.pitch += Math.atan((y0 + y1) / 2) - Math.atan((innerHeight / 2 - (top + bottom) / 2) / scale);
+  }
+  return need <= 88;
 }
 const target = () => { const c = Math.cos(look.pitch); return [look.eye[0] + Math.sin(look.yaw) * c, look.eye[1] + Math.sin(look.pitch), look.eye[2] - Math.cos(look.yaw) * c]; };
-const turn = (x, y) => { look.yaw += x; look.pitch = Math.max(-1.2, Math.min(1.2, look.pitch + y)); want(0); };
+const turn = (x, y) => { turned = true; look.yaw += x; look.pitch = Math.max(-1.2, Math.min(1.2, look.pitch + y)); want(0); };
 const fingers = new Map();
 canvasBox.onpointerdown = (e) => { canvasBox.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); };
 canvasBox.onpointermove = (e) => {
@@ -176,7 +217,7 @@ canvasBox.onpointermove = (e) => {
   fingers.set(e.pointerId, [e.clientX, e.clientY]);
 };
 canvasBox.onpointerup = canvasBox.onpointercancel = (e) => fingers.delete(e.pointerId);
-const zoom = (by) => { look.fov = Math.max(18, Math.min(88, look.fov * by)); want(0); };
+const zoom = (by) => { turned = true; look.fov = Math.max(18, Math.min(88, look.fov * by)); want(0); };
 canvasBox.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
 canvasBox.onkeydown = (e) => {
   const way = { ArrowLeft: [-0.06, 0], ArrowRight: [0.06, 0], ArrowUp: [0, 0.05], ArrowDown: [0, -0.05] }[e.key];
@@ -228,7 +269,7 @@ async function renew(keepView) {
     const deep = Math.max(wish.wide + 2.4, 5.2), near = scene.facts.places.some((p) => p.on === "right" || (p.on !== "left" && p.z + p.halfW > deep - 1.3)), far = scene.facts.places.some((p) => p.on === "left" || (p.on !== "right" && p.z - p.halfW < 1.3));
     const want = near && far ? 2 : near ? 1 : far ? 0 : order;
     if (want !== order) { order = want; return build(keepView); }
-    if (!keepView) stand();
+    if (!keepView || (narrow() && !turned)) stand();
   }
   // A new design shows itself: the sun goes to the picture closest to where it was.
   go(scene ? scene.times.reduce((p, t) => (Math.abs(t - time) < Math.abs(p - time) ? t : p)) : time, 24);
@@ -237,14 +278,14 @@ async function renew(keepView) {
 let soon = 0;
 const later = (keepView = true) => { clearTimeout(soon); soon = setTimeout(() => renew(keepView), 160); };
 function broken(x) { console.error(x); $("note").textContent = "The room could not be drawn on this device. It needs WebGPU or WebGL 2."; }
-addEventListener("resize", () => { if (!room) return; room.resize(...fitCanvas()); drawDay(); want(0); });
+addEventListener("resize", () => { if (!room) return; room.resize(...fitCanvas()); if (scene && !turned) stand(); drawDay(); want(0); });
 
 // ---------------------------------------------------------------- the panel
 
 function describe() {
   const city = CITIES.find((c) => Math.abs(c.latitude - wish.lat) < 0.02 && Math.abs(c.longitude - wish.lon) < 0.02);
   const day = new Date(wish.date + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
-  $("where").textContent = `${city?.name ?? `${wish.lat}, ${wish.lon}`}, ${day}. The window looks ${wayOf(wish.facing)}. Change`;
+  $("place-now").textContent = `${city?.name ?? `${wish.lat}, ${wish.lon}`}, ${day}. The window looks ${wayOf(wish.facing)}.`;
   $("city").value = city?.name ?? "";
   $("lat").value = wish.lat; $("lon").value = wish.lon; $("date").value = wish.date; $("facing").value = wish.facing; $("way").textContent = wayOf(wish.facing);
   for (const k of ["wide", "high", "sill", "away"]) $(k).value = wish[k];
