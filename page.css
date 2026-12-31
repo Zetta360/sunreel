@@ -129,11 +129,13 @@ h2 { font-size: 17px; text-transform: uppercase; letter-spacing: .07em; line-hei
 .bars i { display: block; height: 15px; background: repeating-linear-gradient(90deg, var(--hot) 0 4px, #0a0908 0 5px) left / calc(var(--v) * 100%) 100% no-repeat, repeating-linear-gradient(135deg, #4a453d 0 1px, #0000 0 5px); }
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; margin: 26px 0 12px; } dt { font-size: 44px; font-weight: 500; color: var(--ink); letter-spacing: -.04em; line-height: 1.3; } dt.none { color: var(--hot); }
 
-.facts.first { margin-top: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr)); } .facts.first dd span { white-space: nowrap; } .facts.first dt { color: var(--hot); font-size: clamp(26px, 3vw, 38px); white-space: nowrap; } .facts.first dd { font-size: 14px; }
-#best h3 { font-size: 15.5px; } .two-ways { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px 56px; } .how { display: grid; gap: 14px; align-content: start; }
+/* The first thing on the page: whose it is, and how good. */
+.top { padding-top: 34px; padding-bottom: 56px; } .top h1 { grid-column: 1 / -1; } .top .logo { width: 300px; margin: 0; }
+.facts.first { margin-top: 0; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11em), 1fr)); } .top .facts.first dt { font-size: clamp(24px, 2.4vw, 33px); } .top .show { gap: 14px; } .top .race { gap: 9px; min-height: 350px; } .facts.first dd span { white-space: nowrap; } .facts.first dt { color: var(--hot); font-size: clamp(26px, 3vw, 38px); white-space: nowrap; } .facts.first dd { font-size: 14px; }
+#best h3, .use h3 { font-size: 15.5px; } .how { display: grid; gap: 14px; align-content: start; }
 .plate.lens { height: auto; aspect-ratio: 1; width: 100%; max-width: min(440px, 80svh); margin-inline: auto; } #aim { cursor: ew-resize; } #zoom { touch-action: pan-y; }
 #aim-names .tag { left: 0; top: 0; white-space: nowrap; } #aim-names .us { background: var(--hot); color: #120b00; font-weight: 500; box-shadow: 0 0 0 3px var(--night); } #aim-edge { left: 50%; bottom: 3px; translate: -50%; color: var(--text); white-space: nowrap; }
-.part mark#aim-zoom { animation: none; } #best h2 { text-wrap: balance; } #best .say { min-height: 3.2em; }
+.part mark#aim-zoom { animation: none; } #exact .say { min-height: 3.2em; }
 /* Name and speed, and below them a bar as long as it is fast, and the error. */
 .race { list-style: none; display: grid; gap: 13px; min-height: 380px; align-content: start; } .race li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; align-items: center; }
 .race b { overflow-wrap: break-word; } .race .beside { color: var(--ink); } .race em { min-width: 7em; text-align: right; color: var(--text); } .race li:first-child em { color: var(--hot); } .race span { font-size: 13.5px; text-align: right; }
@@ -177,7 +179,7 @@ dialog table { width: 100%; border-collapse: collapse; font-size: 14px; } dialog
   nav { top: 14px; }
   .part { padding-top: 56px; gap: 22px; }
   .plate, .broad .plate { height: 290px; } .plate.tall { height: 300px; } .broad :is(.line, .show > p) { grid-column: 1; } .broad > header { grid-row: auto; }
-  .facts, .steps, .two-ways { grid-template-columns: minmax(0, 1fr); gap: 22px; } .two-ways { gap: 40px; } .facts.first { gap: 12px; } .all :is(table, thead, tbody) { display: block; } .all tr { display: grid; grid-template-columns: 1fr 1fr 1fr; border-bottom: 1px solid var(--line); padding: 5px 0; } .all :is(th, td) { border: 0; padding: 1px 0; } .all :is(th, td):first-child { grid-column: 1 / -1; } .all :is(th, td):nth-child(2) { text-align: left; } .facts.first dt { font-size: 34px; } .steps { gap: 28px; } .bars td:first-child { width: 8.6em; } .bars :is(td, th):last-child { width: 5.2em; }
+  .facts, .steps { grid-template-columns: minmax(0, 1fr); gap: 22px; } .facts.first { grid-template-columns: 1fr 1fr; gap: 14px 12px; } .all :is(table, thead, tbody) { display: block; } .all tr { display: grid; grid-template-columns: 1fr 1fr 1.1fr .8fr; border-bottom: 1px solid var(--line); padding: 5px 0; } .all :is(th, td) { border: 0; padding: 1px 0; } .all :is(th, td):first-child { grid-column: 1 / -1; } .all :is(th, td):nth-child(2) { text-align: left; } .facts.first dt { font-size: 25px; } .top { padding-top: 18px; } .top .logo { width: 220px; } .top .facts.first dt { font-size: 25px; } .steps { gap: 28px; } .bars td:first-child { width: 8.6em; } .bars :is(td, th):last-child { width: 5.2em; }
   [popover] { inset: auto 0 0 0; width: 100vw; height: 54dvh; padding: 20px var(--side) 28px; border: 0; border-top: 1px solid var(--line); }
   dialog { padding: 20px 18px; } .files { grid-template-columns: 1fr; } .tag { font-size: 12.5px; padding: 0 3px; }
 }
