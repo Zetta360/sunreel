@@ -1,5 +1,5 @@
-// The three figures under the room. Each one can be dragged. They only move while they are in sight.
-import { Plate, paper, light, putSun, stamp } from "./engrave.mjs";
+// The figures under the room. Each one can be dragged. They only move while they are in sight.
+import { Plate, paper, light, sun, putSun, stamp } from "./engrave.mjs";
 import { words, bird } from "./pictures.mjs";
 import { clock, moment } from "./places.mjs";
 
@@ -7,8 +7,10 @@ const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const between = (v, a, b) => Math.max(a, Math.min(b, v));
 
-/// Keeps a figure drawn. `draw(plate, t)` gets the seconds it has been moving by itself.
-function figure(name, draw, take) {
+/// Keeps a figure drawn. `draw(plate, t)` gets the seconds it has been moving by itself. `take` gets where the hand is, or
+/// with `drag` how far it was pulled aside, in parts of the width times `drag`. `release` lets go of what `take` took,
+/// when it shall move by itself again, and may give a new `t` for the old one.
+function figure(name, draw, take, { drag, release } = {}) {
   const canvas = $(name), plate = new Plate(canvas), button = document.querySelector(`[data-play=${name}]`);
   let seen = false, moving = !calm.matches, t = 0, last = 0, asked = 0;
   const say = () => { if (button) button.textContent = moving ? "pause" : "play"; };
@@ -25,12 +27,15 @@ function figure(name, draw, take) {
   const start = (on) => { moving = on; last = performance.now(); say(); again(); };
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; last = performance.now(); again(); }, { rootMargin: "80px" }).observe(canvas);
   new ResizeObserver(again).observe(canvas);
-  if (button) button.onclick = () => start(!moving);
+  if (button) button.onclick = () => { if (!moving) t = release?.(t) ?? t; start(!moving); };
   if (take) {
     let held = false;
     const at = (e) => { const b = canvas.getBoundingClientRect(); take(between((e.clientX - b.left) / b.width, 0, 1), between((e.clientY - b.top) / b.height, 0, 1)); start(false); };
-    canvas.addEventListener("pointerdown", (e) => { held = true; canvas.setPointerCapture(e.pointerId); at(e); });
-    canvas.addEventListener("pointermove", (e) => { if (held || e.pointerType === "mouse") at(e); });
+    // A pull must go aside first, so that scrolling over the figure with a finger changes nothing.
+    let from = 0, high = 0, pulled = false;
+    const pull = (e) => { if (!pulled && Math.abs(e.clientX - from) < Math.max(12, Math.abs(e.clientY - high))) return; if (pulled) take(((e.clientX - from) / canvas.clientWidth) * drag, 0); pulled = true; from = e.clientX; start(false); };
+    canvas.addEventListener("pointerdown", (e) => { held = true; canvas.setPointerCapture(e.pointerId); if (drag) { from = e.clientX; high = e.clientY; pulled = false; } else at(e); });
+    canvas.addEventListener("pointermove", (e) => { if (drag) { if (held) pull(e); } else if (held || e.pointerType === "mouse") at(e); });
     canvas.addEventListener("pointerup", () => (held = false));
     canvas.addEventListener("pointercancel", () => (held = false));
     canvas.addEventListener("keydown", (e) => {
@@ -39,7 +44,7 @@ function figure(name, draw, take) {
     });
   }
   say();
-  return { again, moves: () => moving };
+  return { again, moves: () => moving, start };
 }
 
 // ---------------------------------------------------------------- 1. two sheets, cut open and seen from the side
@@ -94,7 +99,7 @@ function twoSheets() {
     plate.print();
     const most = open.indexOf(Math.max(...open));
     document.querySelectorAll("#cut-word span").forEach((e, k) => e.classList.toggle("on", k === most));
-  }, (x, y, way) => { hand = way ? between((hand ?? 0.5) + (way[0] + way[1]) * 0.04, 0, 1) : between((y - 0.14) / 0.72, 0, 1); });
+  }, (x, y, way) => { hand = way ? between((hand ?? 0.5) + (way[0] + way[1]) * 0.04, 0, 1) : between((y - 0.14) / 0.72, 0, 1); }, { release: () => { hand = null; } });
   $("cut-word").replaceChildren(...[...LETTERS].map((c) => Object.assign(document.createElement("span"), { textContent: c })));
 }
 
@@ -137,7 +142,7 @@ function oneSheet(page) {
     g.putImageData(d, 0, 0);
     plate.print();
     $("lens-now").textContent = `picture ${k + 1} of ${n}`;
-  }, (x, y, way) => { const old = hand ?? [0.5, 0.5]; hand = way ? [between(old[0] + way[0] / 48, 0, 1), between(old[1] + way[1] * 0.06, 0, 1)] : [x, y]; });
+  }, (x, y, way) => { const old = hand ?? [0.5, 0.5]; hand = way ? [between(old[0] + way[0] / 48, 0, 1), between(old[1] + way[1] * 0.06, 0, 1)] : [x, y]; }, { release: () => { hand = null; } });
   document.querySelectorAll("[name=sheet]").forEach((e) => (e.onchange = () => { which = e.value; $("lens-what").textContent = which === "yours" ? "the pictures you chose above, woven into one sheet." : "twelve pictures of a wing beat in one sheet."; fig.again(); }));
   return () => { if (which === "yours") fig.again(); };
 }
@@ -210,6 +215,118 @@ function theYear(page) {
   };
 }
 
+// ---------------------------------------------------------------- 4. how far off everybody is
+
+// Packages that are about equally far off share a label. One of these gives it the name, if it is among them.
+const KNOWN = ["suncalc", "suncalc2", "astronomy-engine", "swisseph-wasm"];
+// How far one can see from the middle of the lens, in degrees, at each stop of the slider.
+// The last one still has the next best in it.
+const SPANS = [0.42, 0.0075, 0.00125, 0.00022, 0.000105];
+
+/// Shows bench/results.json, which tools/web.sh puts beside the page.
+async function theBest() {
+  const answer = await fetch("results.json");
+  if (!answer.ok) throw new Error(`results.json: ${answer.status}`);
+  const { rows, moments, computer, node } = await answer.json(), us = rows.find((r) => r.name === "sunreel"), others = rows.filter((r) => r !== us);
+  const deg = (v) => `${v.toFixed(5)}°`, often = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)} million` : v.toLocaleString("en"));
+  const best = (key, way) => others.reduce((a, b) => ((b[key] - a[key]) * way > 0 ? b : a)), closest = best("mean", -1), sure = best("worst", -1), quick = best("speed", 1), free = best("hop", 1), eager = best("cold", 1);
+  const say = { count: rows.length, others: others.length, moments: moments.toLocaleString("en"), mean: deg(us.mean), worst: deg(us.worst), speed: often(us.speed), mean2: deg(closest.mean), "mean2-by": closest.name, worst2: deg(sure.worst), "worst2-by": sure.name, speed2: often(quick.speed), "speed2-by": quick.name, hop: `${often(us.hop)} for us, ${often(free.hop)} for ${free.name}`, cold: `${often(us.cold)} for us, ${often(eager.cold)} for ${eager.name}`, machine: `${computer} with Node ${node.slice(1).split(".")[0]}` };
+  document.querySelectorAll("[data-best]").forEach((e) => (e.textContent = say[e.dataset.best]));
+
+  const make = (tag, ...inside) => { const e = document.createElement(tag); e.append(...inside); return e; };
+  $("race").replaceChildren(...rows.toSorted((a, b) => b.speed - a.speed).slice(0, 8).map((r) => {
+    const bar = make("i"), off = make("span", `${r.mean < 0.001 ? r.mean.toFixed(5) : r.mean < 0.1 ? r.mean.toFixed(3) : r.mean.toFixed(2)}° off`);
+    bar.style.setProperty("--v", r.speed / us.speed);
+    if (r.mean > 0.2665) off.className = "beside";
+    return make("li", make("b", r.name), make("em", often(r.speed)), bar, off);
+  }));
+  $("all").replaceChildren(...rows.map((r) => make("tr", ...[`${r.name} ${r.version}`, deg(r.mean), deg(r.worst), r.speed.toLocaleString("en")].map((v) => make("td", v)))));
+
+  const groups = [];
+  for (const r of rows) { const g = groups.at(-1); if (g && g[0] !== us && r.mean < g[0].mean * 1.25) g.push(r); else groups.push([r]); }
+  const labels = groups.map((g, i) => {
+    const lead = g.find((r) => KNOWN.includes(r.name)) ?? g[0], tag = make("span");
+    tag.className = lead === us ? "tag us" : "tag";
+    // To the upper left and upper right in turn, so that they keep clear of each other and of the middle.
+    return { lead, group: g, mean: lead.mean, known: KNOWN.includes(lead.name), tag, turn: i % 2 ? -1.02 : -2.12 };
+  });
+  $("aim-names").replaceChildren(...labels.map((l) => l.tag));
+
+  const slide = $("zoom"), STEP = 3.6, last = SPANS.length - 1;
+  // By itself it rests at each stop, goes in to the next one, and from the last one back out.
+  const wander = (t) => {
+    const at = (t / STEP) % (last + 2), k = Math.floor(at), f = between((at - k - 0.5) / 0.5, 0, 1), s = f * f * (3 - 2 * f);
+    return k < last ? k + s : k === last ? last : last * (1 - s);
+  };
+  const show = (tag, on) => { if (tag.hidden === on) tag.hidden = !on; };
+  let hand = null, sized = "", told = "", below = 0;
+  const fig = figure("aim", (plate, t) => {
+    const z = hand ?? wander(t), k = Math.min(last - 1, Math.floor(z)), span = SPANS[k] * (SPANS[k + 1] / SPANS[k]) ** (z - k);
+    const { w, h } = plate, g = plate.clear(), x = w / 2, y = h / 2, lens = Math.min(w, h) / 2 - 2, px = (d) => (d / span) * lens, r = px(0.2665), one = Math.min(150, Math.round(lens * 0.63));
+    g.save(); g.beginPath(); g.arc(x, y, lens, 0, 7); g.clip();
+    // The sun itself. Soon it is larger than the lens, and what is left of it must not hide the rings.
+    if (r < lens * 4) { const s = sun(one), q = (r / one) * s.reach; g.globalAlpha = between(1.1 - Math.log2(Math.max(1, r / lens)) * 0.5, 0.1, 1); g.drawImage(s.image, x - q, y - q, 2 * q, 2 * q); g.globalAlpha = 1; }
+    else { g.fillStyle = light(0.1); g.fillRect(0, 0, w, h); }
+    g.globalCompositeOperation = "source-over";
+    const ring = (q, thick, ink) => { g.lineWidth = thick; g.strokeStyle = ink; g.beginPath(); g.arc(x, y, q, 0, 7); g.stroke(); };
+    const inside = rows.filter((e) => e.mean < span);
+    // Our name stands below the rings that are close to us, and glides when these change.
+    const small = Math.max(us.mean, ...inside.map((e) => e.mean).filter((v) => v < span * 0.36)) / span;
+    below = hand === null && below ? below + (small - below) * 0.12 : small;
+    for (const e of inside) { const q = px(e.mean); if (e === us || q < 5) continue; ring(q, 4, "#000"); ring(q, 1.4, paper(1)); }
+    const q = Math.max(3, px(us.mean));
+    g.fillStyle = "#000"; g.beginPath(); g.arc(x, y, q + 4, 0, 7); g.fill(); g.fillStyle = light(q < 8 ? 1 : 0.55); g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); ring(q, 2.4, light(1));
+    if (below * lens > q + 3) { g.fillStyle = light(1); g.fillRect(x - 0.7, y + q, 1.4, below * lens - q + 6); }
+    // The edge of the lens is no package, so it does not look like one.
+    g.restore(); g.setLineDash([1, 5]); ring(lens, 2, light(0.8)); g.setLineDash([]);
+    plate.print();
+
+    const { width, height } = plate.canvas.getBoundingClientRect(), eye = Math.min(width, height) / 2 - 2 * plate.grainSize, taken = [];
+    // Each counts who is in sight, and is measured again when it changes, or the size of the text does.
+    const now = `${width} ${labels[0].tag.offsetWidth}`, fresh = sized !== now;
+    for (const l of labels) {
+      const n = l.group.filter((e) => e.mean < span).length;
+      if (n && l.n !== n) { l.n = n; l.w = 0; l.tag.textContent = l.lead.name + (n > 1 ? ` and ${n - 1} more` : ""); }
+      if (l.n && (fresh || !l.w)) { show(l.tag, true); l.w = l.tag.offsetWidth; l.h = l.tag.offsetHeight; }
+    }
+    sized = `${width} ${labels[0].tag.offsetWidth}`;
+    const put = (l, cx, cy) => {
+      const a = between(cx - l.w / 2, 0, width - l.w), b = between(cy - l.h / 2, 0, height - l.h);
+      const free = taken.every((q) => a > q[0] + q[2] + 6 || a + l.w + 6 < q[0] || b > q[1] + q[3] + 3 || b + l.h + 3 < q[1]);
+      show(l.tag, free);
+      if (free) { taken.push([a, b, l.w, l.h]); l.tag.style.translate = `${a}px ${b}px`; }
+    };
+    // Ours always has its name: in its disc if there is room, below it if not.
+    const disc = (us.mean / span) * eye;
+    put(labels[0], width / 2, height / 2 + (disc > labels[0].w * 0.7 ? 0 : Math.max(disc, below * eye) + 22));
+    for (const l of labels.slice(1).sort((a, b) => b.known - a.known)) { const far = (l.mean / span) * eye; if (far > eye * 0.3 && l.mean < span && inside.every((e) => l.group.includes(e) || Math.abs(e.mean - l.mean) / span * eye > 6)) put(l, width / 2 + Math.cos(l.turn) * far, height / 2 + Math.sin(l.turn) * far); else show(l.tag, false); }
+
+    const by = SPANS[0] / span, near = inside.filter((e) => e !== us && px(e.mean) < q + 5).length, beside = rows.filter((e) => e.mean > 0.2665).length, zoom = `× ${by < 10 ? by.toFixed(0) : Number(by.toPrecision(2)).toLocaleString("en")}`;
+    const words = by < 1.5 ? `on average, ${beside} of ${rows.length} point beside the sun.` : inside.length < 3 ? `the next best, ${closest.name}, is ${Number((closest.mean / us.mean).toFixed(1))} times as far off.` : `${inside.length} of ${rows.length} are inside this circle${near ? `, ${near} of them too close to ours to tell apart` : ""}.`;
+    if (hand === null) slide.value = z;
+    if (told !== zoom + words) { told = zoom + words; $("aim-edge").textContent = `edge: ${Number(span.toPrecision(2))}°`; $("aim-zoom").textContent = zoom; $("aim-says").textContent = words; }
+    // Only said while it stands still, or it would never stop talking.
+    if (fig?.moves()) slide.removeAttribute("aria-valuetext"); else slide.setAttribute("aria-valuetext", `${zoom.slice(2)} ${zoom === "× 1" ? "time" : "times"}. ${words}`);
+  }, (x, y, way) => { hand = between((hand ?? +slide.value) + (way ? (way[0] - way[1]) * 0.1 : x), 0, last); slide.value = hand; }, {
+    drag: last,
+    // Goes on at once, without the rest at a stop: from where the hand left it in, or from the last stop back out.
+    release: (t) => {
+      if (hand === null) { while (Math.abs(wander(t + 0.05) - wander(t)) < 0.02) t += 0.05; return t; }
+      const z = hand; hand = null;
+      if (z >= last) return (last + 1.5) * STEP;
+      let best = 0; for (let t = 0; t <= last * STEP; t += 0.02) if (Math.abs(wander(t) - z) <= Math.abs(wander(best) - z) + 1e-9) best = t;
+      return best;
+    },
+  });
+  slide.disabled = document.querySelector("[data-play=aim]").hidden = false;
+  slide.oninput = () => { hand = +slide.value; fig.start(false); };
+  slide.onfocus = () => { hand ??= +slide.value; fig.start(false); };
+  // A finger that only scrolls the page may start on the slider. Then all is as it was.
+  let before;
+  slide.onpointerdown = () => { before = [hand, slide.value, fig.moves()]; };
+  slide.onpointercancel = () => { let on; [hand, slide.value, on] = before; fig.start(on); };
+}
+
 // ---------------------------------------------------------------- the end of the day
 
 function sunset() {
@@ -231,6 +348,7 @@ function sunset() {
 export function figures(page) {
   twoSheets();
   sunset();
+  theBest().catch((x) => { console.warn(x); $("best-more").hidden = document.querySelector("#best .all").hidden = true; });
   const sheet = oneSheet(page), year = theYear(page);
   return () => { sheet(); year(); };
 }

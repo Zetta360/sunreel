@@ -6,7 +6,7 @@
 
 **[Open it in the browser ↗](https://zetta360.github.io/sunreel/)** or [watch the film](https://zetta360.github.io/sunreel/film.mp4), 51 seconds with sound.
 
-Its sun is **the fastest and most exact of 25 packages**, measured against NASA's data. [See the benchmark](#the-fastest-and-most-exact-of-25).
+Its sun is **the most exact of 25 packages, and the fastest when asked a lot**, measured against NASA's data. [See the benchmark](#the-fastest-and-most-exact-of-25).
 
 You write a word, draw a small film, or choose a clock. Sunreel works out two sheets with narrow slits for your window.
 At 11:30 the sun writes HELLO on the wall behind the room, an hour later SUN, and in between there are only patches of
@@ -24,8 +24,9 @@ Written in [Blood](https://github.com/anomalyco/blood) with the engine [Fletch](
 [![Mean error and calls per second of 25 packages. Sunreel stands alone in the corner that is both fast and exact.](docs/benchmark.svg)](#how-exact-the-sun-is)
 
 To hit the wall at the right minute, Sunreel has to know where the sun stands. We compared it with 24 packages from npm,
-all that we found and could run, and measured them all against NASA's data. **It came first in all three: mean error, worst
-error and speed.** [All 25, and what to know about the numbers](#how-exact-the-sun-is). You can use it on its own, with `sunAt` in the
+all that we found and could run, and measured them all against NASA's data. **It came first in mean error, in worst
+error, and in speed on days it knows.** On days it has never seen it is slow at first.
+[All 25, and what to know about the numbers](#how-exact-the-sun-is). You can use it on its own, with `sunAt` in the
 [package for JavaScript](js/README.md).
 
 ## How it works
@@ -119,35 +120,35 @@ All tests run on GitHub for every pull request, see [tests.yml](.github/workflow
 ## How exact the sun is
 
 Compared with [NASA's Horizons](https://ssd.jpl.nasa.gov/horizons/) at 7,695 moments from 1973 to 2025 and 60 places that
-were drawn at random:
+were drawn at random, with the sun at least one degree up and without the last degrees near the poles:
 
-| | mean error | worst error | calls per second |
-|---|---|---|---|
-| **sunreel** | 0.00005° | 0.00021° | 5,809,000 |
-| swisseph-wasm 1.1.0 | 0.00010° | 0.00059° | 55,000 |
-| js-ephemeris-lite 1.5.0 | 0.00011° | 0.00040° | 17,000 |
-| @astrologer/ephemera 1.4.0 | 0.00012° | 0.00045° | 372,000 |
-| open-ephemeris 0.2.0 | 0.00019° | 0.00060° | 49,000 |
-| @astronomy-bundle/sun 9.38.0 | 0.00100° | 0.00299° | 9,000 |
-| caelus 0.29.0 | 0.00100° | 0.00296° | 7,000 |
-| @openwaters/almanac 0.16.1 | 0.00102° | 0.00299° | 357,000 |
-| astronomy-engine 2.1.19 | 0.00102° | 0.00299° | 206,000 |
-| solar-spa 3.0.0 | 0.00103° | 0.00298° | 159,000 |
-| nrel-spa 2.2.0 | 0.00103° | 0.00300° | 138,000 |
-| sunrise-sunset-js 4.0.0 | 0.00103° | 0.00300° | 135,000 |
-| @ricemath/solar 0.1.2 | 0.00103° | 0.00297° | 140,000 |
-| @observerly/astrometry 0.79.0 | 0.00220° | 0.00511° | 46,000 |
-| astronomy-bundle 7.7.7 | 0.00231° | 0.00545° | 34,000 |
-| meeusjs 1.0.4 | 0.00252° | 0.01023° | 281,000 |
-| sun-position_grena3 1.1.1 | 0.00321° | 0.01118° | 636,000 |
-| suncalc 2.1.4 | 0.00410° | 0.01530° | 2,987,000 |
-| @litejs/sun 26.8.0 | 0.00443° | 0.01808° | 581,000 |
-| @ifc-lite/solar 1.15.7 | 0.00479° | 0.01777° | 2,779,000 |
-| @tubular/astronomy 3.5.6 | 0.00620° | 0.01413° | 205,000 |
-| suncalc3 2.0.5 | 0.31492° | 0.53037° | 3,876,000 |
-| suncalc2 1.8.1 | 0.31492° | 0.53037° | 3,800,000 |
-| suncalc-ts 3.1.2 | 0.31492° | 0.53037° | 3,796,000 |
-| @math.gl/sun 4.1.1 | 0.32690° | 0.54255° | 3,784,000 |
+| | mean error | worst error | calls per second | with a new place in every call | on days never seen |
+|---|---|---|---|---|---|
+| **sunreel** | 0.00005° | 0.00021° | 5,805,000 | 4,110,000 | 58,000 |
+| swisseph-wasm 1.1.0 | 0.00009° | 0.00059° | 64,000 | 48,000 | 58,000 |
+| js-ephemeris-lite 1.5.0 | 0.00011° | 0.00040° | 18,000 | 12,000 | 17,000 |
+| @astrologer/ephemera 1.4.0 | 0.00012° | 0.00045° | 373,000 | 358,000 | 359,000 |
+| nrel-spa 2.2.0 | 0.00012° | 0.00044° | 138,000 | 122,000 | 117,000 |
+| solar-spa 3.0.0 | 0.00012° | 0.00044° | 159,000 | 143,000 | 132,000 |
+| sunrise-sunset-js 4.0.0 | 0.00012° | 0.00044° | 135,000 | 110,000 | 113,000 |
+| open-ephemeris 0.2.0 | 0.00019° | 0.00060° | 49,000 | 41,000 | 41,000 |
+| @astronomy-bundle/sun 9.38.0 | 0.00100° | 0.00299° | 10,000 | 9,000 | 9,000 |
+| caelus 0.29.0 | 0.00100° | 0.00296° | 8,000 | 7,000 | 8,000 |
+| @openwaters/almanac 0.16.1 | 0.00102° | 0.00299° | 355,000 | 344,000 | 311,000 |
+| astronomy-engine 2.1.19 | 0.00102° | 0.00299° | 208,000 | 172,000 | 179,000 |
+| @ricemath/solar 0.1.2 | 0.00103° | 0.00297° | 141,000 | 133,000 | 120,000 |
+| @tubular/astronomy 3.5.6 | 0.00190° | 0.00398° | 87,000 | 81,000 | 73,000 |
+| @observerly/astrometry 0.79.0 | 0.00220° | 0.00511° | 46,000 | 41,000 | 41,000 |
+| astronomy-bundle 7.7.7 | 0.00231° | 0.00545° | 34,000 | 33,000 | 9,000 |
+| meeusjs 1.0.4 | 0.00252° | 0.01023° | 280,000 | 268,000 | 271,000 |
+| sun-position_grena3 1.1.1 | 0.00310° | 0.00970° | 638,000 | 553,000 | 604,000 |
+| suncalc 2.1.4 | 0.00410° | 0.01530° | 2,972,000 | 2,867,000 | 2,435,000 |
+| @ifc-lite/solar 1.15.7 | 0.00479° | 0.01777° | 2,791,000 | 2,600,000 | 2,276,000 |
+| @litejs/sun 26.8.0 | 0.00479° | 0.01777° | 611,000 | 525,000 | 654,000 |
+| suncalc2 1.8.1 | 0.31492° | 0.53037° | 3,760,000 | 3,581,000 | 3,288,000 |
+| suncalc-ts 3.1.2 | 0.31492° | 0.53037° | 3,734,000 | 3,693,000 | 3,276,000 |
+| suncalc3 2.0.5 | 0.31492° | 0.53037° | 3,840,000 | 3,724,000 | 3,332,000 |
+| @math.gl/sun 4.1.1 | 0.32690° | 0.54255° | 3,790,000 | 3,689,000 | 3,310,000 |
 
 Node 26 on an Apple M3 Pro. [bench/sun.mjs](bench/sun.mjs) draws new places and moments every time, so your numbers will
 differ a little, and [bench/rivals.mjs](bench/rivals.mjs) shows how each package was asked. Is one missing, or could one do
@@ -155,20 +156,24 @@ better? Please tell us. What to know about the numbers:
 
 - **You will not see the difference on a wall.** The sun is 0.53 degrees wide, and most of these are good enough for that.
 - In four other draws Sunreel was first in both errors too.
-- The first five are all excellent. Part of what the other four are off, above all near the poles, is one small thing: the axis
-  of the Earth wobbles by some metres, and NASA measures the azimuth from where it really points. Sunreel does the same with
-  the mean place of the axis.
+- The first eight are all excellent. Part of what the other seven are off, above all near the poles, is one small thing: the
+  axis of the Earth wobbles by some metres, and NASA measures the azimuth from where it really points. Sunreel does the
+  same with the mean place of the axis.
 - Sunreel's path of the sun is fitted to Horizons, and Horizons is the measure here, which helps it a little. The moments of
   the comparison were not used for the fit.
-- Most of the others leave out one thing: the Earth does not turn as evenly as a clock. Sunreel has a table of that. How it
-  will turn in the future is unknown to everybody, so the comparison ends with 2025.
-- Where a package can leave out the air, it was compared without it. Near the horizon, real air bends the light by up to
-  some tenths of a degree more or less than any formula says.
+- Most of the others leave out one thing: the Earth does not turn as evenly as a clock. Sunreel has a table of that.
+  `nrel-spa`, `solar-spa` and `sunrise-sunset-js` can be told, and were told NASA's own value each time. Left alone they
+  are 0.001 degrees off. How the Earth will turn in the future is unknown to everybody, so the comparison ends with 2025.
+- Where a package can leave out the air, it was compared without it. `suncalc`, `@openwaters/almanac` and Sunreel cannot.
+  Near the horizon, real air bends the light by up to some tenths of a degree more or less than any formula says.
 - `suncalc2`, `suncalc3`, `suncalc-ts` and `@math.gl/sun` use the method of the first `suncalc`. That one has become
   much more exact since. `sun-position_grena3` is made for 2010 and later, and was only asked about that.
-- The speed is for days that were asked for before, and for about 130 questions about one place before the next. The first
-  question about a new stretch of eight days takes about 20 millionths of a second. With a new place in every call,
-  `suncalc3` is as fast in Node. Many of the others do much more: the moon, the planets, sunrise and sunset.
+- **Sunreel is only the fastest on days it knows.** It works out eight days at once, which takes about 20 millionths of a
+  second, and keeps them. If every question is about days it has never seen, it gives 58,000 answers a second, and
+  `suncalc3` 3,332,000.
+- The calls per second are for about 130 questions about one place before the next. With a new place in every call, the
+  lead is small: 4.1 million against 3.7 million of `suncalc3`. Many of the others do much more: the moon, the
+  planets, sunrise and sunset.
 - Not compared: `sun-position`, which has to load time zones from the internet first, more packages with the same Swiss
   Ephemeris inside, services that need a key, and libraries that give only the parts to work it out yourself.
 

@@ -4,13 +4,13 @@
 <text x="56.0" y="62.0" font-size="34" font-weight="650" fill="#f6efe2">Where is the sun? First of 25, in all three.</text>
 <text x="56.0" y="132.0" font-size="38" font-weight="650" fill="#ffc24d">0.00005°</text>
 <text x="56.0" y="160.0" font-size="18" fill="#f6efe2">mean error</text>
-<text x="56.0" y="184.0" font-size="16">next best 0.00010°</text>
+<text x="56.0" y="184.0" font-size="16">next best 0.00009°</text>
 <text x="428.0" y="132.0" font-size="38" font-weight="650" fill="#ffc24d">0.00021°</text>
 <text x="428.0" y="160.0" font-size="18" fill="#f6efe2">worst error</text>
 <text x="428.0" y="184.0" font-size="16">next best 0.00040°</text>
 <text x="800.0" y="132.0" font-size="38" font-weight="650" fill="#ffc24d">5.8 million</text>
-<text x="800.0" y="160.0" font-size="18" fill="#f6efe2">calls per second</text>
-<text x="800.0" y="184.0" font-size="16">next best 3.9 million</text>
+<text x="800.0" y="160.0" font-size="18" fill="#f6efe2">calls per second on known days</text>
+<text x="800.0" y="184.0" font-size="16">next best 3.8 million</text>
 <path d="M96 316.7H1160" stroke="#2e2820"/>
 <text x="84.0" y="322.7" text-anchor="end" font-size="15">0.0001°</text>
 <path d="M96 407.8H1160" stroke="#2e2820"/>
@@ -28,42 +28,42 @@
 <path d="M1128.7 262V672" stroke="#2e2820"/>
 <text x="1128.7" y="696.0" text-anchor="middle" font-size="15">10 million</text>
 <text x="96.0" y="248.0" font-size="15">↑ more exact, mean error</text>
-<text x="1160.0" y="720.0" text-anchor="end" font-size="15">calls per second, faster →</text>
-<circle cx="421.6" cy="315.1" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="262.0" cy="319.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="681.4" cy="322.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<text x="1160.0" y="720.0" text-anchor="end" font-size="15">calls per second on known days, faster →</text>
+<circle cx="442.2" cy="314.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="269.8" cy="319.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="681.7" cy="322.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="546.6" cy="323.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="565.8" cy="323.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="543.6" cy="323.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
 <circle cx="405.9" cy="342.5" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="175.6" cy="407.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="141.4" cy="407.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="675.8" cy="408.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="601.0" cy="408.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="565.8" cy="408.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="546.6" cy="408.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="543.6" cy="408.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="548.6" cy="409.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="189.9" cy="407.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="159.6" cy="407.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="675.0" cy="408.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="602.4" cy="408.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="549.5" cy="409.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="483.9" cy="433.2" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
 <circle cx="397.3" cy="439.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
 <circle cx="356.2" cy="440.8" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="643.2" cy="444.3" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="754.3" cy="453.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="964.5" cy="463.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="742.0" cy="466.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="954.7" cy="469.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="600.4" cy="480.0" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="999.9" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="997.2" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="997.1" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<circle cx="996.6" cy="636.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
-<text x="421.6" y="299.1" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">Swiss Ephemeris</text>
-<text x="262.0" y="347.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">js-ephemeris-lite</text>
-<text x="681.4" y="306.2" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">ephemera, with NASA's DE440</text>
-<text x="141.4" y="391.9" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">caelus</text>
-<text x="601.0" y="392.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">astronomy-engine</text>
-<text x="542.6" y="434.9" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">nrel-spa and others</text>
-<text x="964.5" y="447.6" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc</text>
-<text x="728.0" y="471.7" text-anchor="end" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">@litejs/sun</text>
-<text x="997.2" y="617.4" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc 1, in four packages</text>
-<circle cx="1054.9" cy="285.9" r="62" fill="url(#g)"/>
-<circle cx="1054.9" cy="285.9" r="13" fill="#ffc24d"/>
-<text x="1028.9" y="293.9" text-anchor="end" font-size="26" font-weight="650" fill="#f6efe2">sunreel</text>
+<circle cx="642.8" cy="444.3" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="754.7" cy="452.5" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="963.8" cy="463.6" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="955.3" cy="469.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="748.8" cy="469.7" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="995.8" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="994.8" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="998.6" cy="635.4" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<circle cx="996.8" cy="636.9" r="7" fill="#8d8476" stroke="#14110d" stroke-width="2"/>
+<text x="442.2" y="298.2" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">Swiss Ephemeris</text>
+<text x="269.8" y="347.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">js-ephemeris-lite</text>
+<text x="681.7" y="306.2" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">ephemera, with NASA's DE440</text>
+<text x="542.6" y="349.9" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">nrel-spa and others</text>
+<text x="159.6" y="391.9" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">caelus</text>
+<text x="602.4" y="392.7" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">astronomy-engine</text>
+<text x="963.8" y="447.6" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc</text>
+<text x="734.8" y="474.7" text-anchor="end" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">@litejs/sun</text>
+<text x="995.8" y="617.4" text-anchor="middle" fill="#cfc5b4" stroke="#14110d" stroke-width="4" paint-order="stroke">suncalc 1, in four packages</text>
+<circle cx="1054.8" cy="285.9" r="62" fill="url(#g)"/>
+<circle cx="1054.8" cy="285.9" r="13" fill="#ffc24d"/>
+<text x="1028.8" y="293.9" text-anchor="end" font-size="26" font-weight="650" fill="#f6efe2">sunreel</text>
 <text x="56.0" y="742.0" font-size="15">7,695 random moments from 1973 to 2025, measured against NASA's data. Apple M3 Pro, Node 26. Both scales go by powers of ten.</text>
 </svg>

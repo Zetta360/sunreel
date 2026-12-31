@@ -10,7 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const web = new URL("../build/web/", import.meta.url), pictures = process.argv[2];
-const TYPES = { ".html": "text/html", ".css": "text/css", ".mjs": "text/javascript", ".wasm": "application/wasm", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".woff": "font/woff", ".txt": "text/plain" };
+const TYPES = { ".html": "text/html", ".css": "text/css", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".woff": "font/woff", ".txt": "text/plain" };
 const missing = [];
 const server = createServer((ask, answer) => {
   const name = new URL(ask.url, "http://x").pathname.slice(1) || "index.html";
@@ -83,6 +83,20 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
         return Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length);
       })()`);
       assert.ok(spread > 8, `the room looks empty: ${spread}`);
+
+      // The comparison shows what results.json says, and so does the page before it has read that file.
+      const best = await run(`(async () => {
+        const { rows } = await (await fetch("results.json")).json(), raw = new DOMParser().parseFromString(await (await fetch("index.html")).text(), "text/html");
+        const numbers = (d) => [...d.querySelectorAll("[data-best]")].map((e) => e.textContent), slide = document.getElementById("zoom");
+        slide.value = slide.max; slide.dispatchEvent(new Event("input"));
+        slide.scrollIntoView({ block: "center" });
+        for (let i = 0; i < 50 && !document.getElementById("aim-says").textContent.startsWith("the next"); i++) await new Promise((done) => setTimeout(done, 100));
+        return { count: rows.length, first: ["mean", "worst", "speed"].every((k) => rows.every((r) => r.name === "sunreel" || (k === "speed" ? r[k] < rows[0][k] : r[k] > rows[0][k]))) && rows[0].name, now: numbers(document), before: numbers(raw), race: document.querySelectorAll("#race li").length, all: document.querySelectorAll("#all tr").length, says: document.getElementById("aim-says").textContent };
+      })()`);
+      assert.equal(best.first, "sunreel", "the page says that Sunreel is first, and results.json does not");
+      assert.deepEqual(best.before, best.now, "the numbers in index.html are not those of results.json");
+      assert.deepEqual([best.race, best.all], [8, best.count]);
+      assert.match(best.says, /^the next best, /);
 
       // Every button that gives a file gives one of its kind.
       const files = await run(`(async () => {
