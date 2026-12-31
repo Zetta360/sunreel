@@ -94,10 +94,15 @@ export async function openRoom({ canvas, width, height, size, order = 0, texture
         return Array.from({ length: n }, (_, i) => ({ high: v[i * 3], on: ["back", "floor", "left", "right"][v[i * 3 + 1]], good: v[i * 3 + 2] }));
       });
     },
-    /// The file of a sheet: 0 is the outer and 1 the inner one. `kind` is 0 for SVG and 1 for DXF.
+    /// The file of a sheet: 0 is the outer and 1 the inner one. `kind` is 0 for SVG, 1 for DXF and 2 for PDF.
     sheet(which, kind) {
       const n = e.sunreel_sheet(held, which, kind, 16, 0) >>> 0;
       return lend(e, [new Uint8Array(n)], (a, at) => { e.sunreel_sheet(held, which, kind, ...a); return new Uint8Array(e.memory.buffer, at[0], n).slice(); });
+    },
+    /// The test kit for two pictures of `w` x `h` bytes, as a PDF.
+    kit(first, second, w, h) {
+      const make = (out) => lend(e, [first, second, out], (a, at) => { const [p, pn, q, qn, o, on] = a, n = e.sunreel_kit(p, pn, q, qn, w, h, o, on) >>> 0; return on ? new Uint8Array(e.memory.buffer, at[2], n).slice() : n; });
+      return make(new Uint8Array(make(new Uint8Array(0))));
     },
     /// When picture `which` comes back `after` days later, or null.
     again(which, after) {
