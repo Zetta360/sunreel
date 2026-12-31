@@ -80,7 +80,7 @@ const screen = design({
 
 | | |
 |---|---|
-| `sunAt(date, { latitude, longitude })` | Where the sun stands: `height` above the horizon and `azimuth` from north over east, in degrees. |
+| `sunAt(date, { latitude, longitude })` | Where the sun stands: `height` above the horizon and `azimuth` from north over east, in degrees. From 1973 to 2050 within 0.0005 degrees of NASA, see [the comparison](https://github.com/Zetta360/sunreel#how-exact-the-sun-is). |
 | `sunHours({ place, window, room, from })` | Looks through a day: when can the sun draw in this room, on which surface, and how large? Start here if you are unsure about the time. |
 | `design({ place, window, room, pictures })` | Works out the sheets. If it is not possible, the error says why. |
 | `screen.outer`, `screen.inner` | The sheets, each with `pdf()` to print, and `svg()` and `dxf()` to cut. |

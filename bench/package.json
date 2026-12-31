@@ -1,0 +1,12 @@
+{
+  "name": "sunreel-bench",
+  "private": true,
+  "type": "module",
+  "description": "Compares where Sunreel and others say the sun stands with NASA. Not part of the package.",
+  "dependencies": {
+    "@litejs/sun": "26.8.0",
+    "astronomy-engine": "2.1.19",
+    "nrel-spa": "2.2.0",
+    "suncalc": "2.1.4"
+  }
+}
