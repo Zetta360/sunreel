@@ -1,7 +1,7 @@
 // Tests the package as it is published: tools/js.sh, then node --test js/test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { design, sunAt, sunHours } from "../build/js/index.js";
+import { design, sunAt, sunHours, testKit } from "../build/js/index.js";
 
 const place = { latitude: 44.43, longitude: 26.1 }, window = { width: 1.4, height: 1.3, facing: 225 };
 const picture = (width, height, on) => ({ width, height, data: Uint8Array.from({ length: width * height }, (_, i) => (on((i % width) / width, Math.floor(i / width) / height) ? 255 : 0)) });
@@ -98,6 +98,54 @@ test("both files have the size of the window", () => {
   }
   assert.ok(screen.slit > 0.0002 && screen.slit < screen.pitch && screen.gap >= 0.008 && screen.gap <= 0.12 && screen.minutes > 1);
   assert.ok(screen.pictures.every((p) => p.width > 0.24 && p.at instanceof Date));
+});
+
+/// The pages of a PDF as they would be printed: what is black at a place in millimetres. Knows nothing but the file.
+function printed(pdf) {
+  const text = Buffer.from(pdf).toString("latin1");
+  const table = +text.match(/startxref\n(\d+)\n%%EOF\n$/)[1], starts = [...text.slice(table).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => +m[1]);
+  starts.forEach((at, i) => assert.ok(text.startsWith(`${i + 1} 0 obj\n`, at), `object ${i + 1} is where the table says`));
+  return [...text.matchAll(/MediaBox\[0 0 ([\d.]+) ([\d.]+)\][^]*?\/Length (\d+)>>\nstream\n/g)].map((m) => {
+    const from = m.index + m[0].length, ink = text.slice(from, from + +m[3]), [wide, high] = [m[1], m[2]].map((p) => p / 72 * 25.4);
+    assert.ok(text.startsWith("\nendstream", from + +m[3]));
+    const [area, ...cuts] = [...ink.split("f*")[0].matchAll(/^([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re$/gm)].map((r) => r.slice(1).map(Number));
+    return { wide, high, area, cuts };
+  });
+}
+
+test("the print is black exactly where the cutter leaves the sheet", () => {
+  const screen = two();
+  for (const sheet of [screen.outer, screen.inner]) {
+    const [page, ...more] = printed(sheet.pdf());
+    assert.equal(more.length, 0);
+    assert.ok(Math.abs(page.wide - 1400) < 0.01 && Math.abs(page.high - 1300) < 0.01);
+    assert.deepEqual(page.area, [0, 0, 1400, 1300]);
+    const cuts = [...sheet.svg().match(/<path d="([^"]*)"\/><\/g>/)[1].matchAll(/M([\d.]+) ([\d.]+)H([\d.]+)V([\d.]+)/g)].map((m) => m.slice(1).map(Number));
+    assert.equal(page.cuts.length, cuts.length);
+    page.cuts.forEach(([x, y, w, h], i) => [x, 1300 - y - h, x + w, 1300 - y].forEach((v, k) => assert.ok(Math.abs(v - cuts[i][k]) < 0.021, `hole ${i}: ${v} and ${cuts[i][k]}`)));
+  }
+});
+
+test("the kit shows one picture or the other when it is turned", () => {
+  const [how, outer, inner] = printed(testKit(F, ring)), n = 32;
+  for (const page of [how, outer, inner]) assert.ok(Math.abs(page.wide - 297) < 0.01 && Math.abs(page.high - 210) < 0.01);
+  assert.deepEqual(outer.area, inner.area);
+  const dots = ({ cuts }) => { const on = new Uint8Array(2970 * 2100); for (const [x, y, w, h] of cuts) for (let j = Math.round(y * 10); j < Math.round((y + h) * 10); j++) on.fill(1, j * 2970 + Math.round(x * 10), j * 2970 + Math.round((x + w) * 10)); return (x, y) => on[Math.floor(y * 10) * 2970 + Math.floor(x * 10)]; };
+  const slits = dots(outer), holes = dots(inner), size = 132, left = (297 - size) / 2, low = 24 + 13;
+  // Seen from the side of the sun, 10 mm between the sheets, the sun 35 degrees high. On the wall 1 m away it is 9 mm wide.
+  const shown = (turn) => Array.from({ length: n * n }, (_, i) => {
+    const x = left + (i % n + 0.5) / n * size, y = low + (n - 0.5 - Math.floor(i / n)) / n * size;
+    let light = 0;
+    for (let a = -10; a <= 10; a++) for (let b = -10; b <= 10; b++) if (a * a + b * b <= 100) { const u = x + a * 0.46, v = y + b * 0.46; light += holes(u, v) && slits(u + 10 * Math.tan(turn * Math.PI / 180), v + 7); }
+    return light;
+  });
+  const cell = (image) => Array.from({ length: n * n }, (_, i) => { let s = 0; for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) s += image.data[(Math.floor(i / n) * 3 + b) * 96 + (i % n) * 3 + a]; return s; });
+  const asked = [cell(F), cell(ring)], seen = [shown(-8.5), shown(8.5)], [a, b] = likeness(seen[0], asked[0]) > likeness(seen[1], asked[0]) ? seen : seen.toReversed();
+  for (const [got, own, other] of [[a, ...asked], [b, asked[1], asked[0]]]) {
+    assert.ok(likeness(got, own) > 0.9, `${likeness(got, own)}`);
+    assert.ok(likeness(got, own) > likeness(got, other) + 0.4);
+  }
+  assert.throws(() => testKit(F, picture(48, 96, () => 1)), /same size/);
 });
 
 test("the day is looked through, and its times work", () => {

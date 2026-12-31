@@ -200,6 +200,24 @@ test "the file shows the sheets from outside" {
     for i in 0..sheet.cuts.len() { assert sheet.cuts[i].x0 < middle + 20.0f32 }
 }
 
+test "the kit keeps its two pictures apart" {
+    // All light in the first picture and none in the second.
+    let on: Vec<u8> = []
+    let off: Vec<u8> = []
+    for _i in 0..(60u32 * 40u32) { on.push(255u8); off.push(0u8) }
+    let (outer, inner) = kit(on, off, 60u32, 40u32)
+    assert outer.cuts.len() == 40u64 && inner.cuts.len() > 20u64
+    let left = (outer.wide - 40.0f32 * KIT_PITCH) * 0.5f32
+    for i in 0..inner.cuts.len() {
+        let c = inner.cuts[i]
+        let at = (c.x0 - left) / KIT_PITCH
+        let start = left + std.f32.floor(at + 0.001f32) * KIT_PITCH
+        assert c.x0 >= start - 0.01f32 && c.x1 <= start + KIT_PITCH * 0.5f32 + 0.01f32
+        // Every hole finds its slit above it, also when the sun is high.
+        assert outer.cuts[0].y0 < c.y0 && outer.cuts[0].y1 > c.y1 + KIT_GAP * 1.7f32
+    }
+}
+
 test "the tree finds the same as trying every triangle" {
     let tris: Vec<Tri> = []
     for i in 0..400u32 {

@@ -70,7 +70,7 @@ function hang(p, first, step) {
   scene = { ...p, times, facts: room.facts() };
   $("note").textContent = "";
   $("span").textContent = `from ${clock(times[0])} to ${clock(times.at(-1))}.`;
-  $("build").disabled = $("build-too").disabled = false;
+  $("build").disabled = $("build-too").disabled = $("kit").disabled = false;
   drawDay();
   return true;
 }
@@ -78,7 +78,7 @@ function hang(p, first, step) {
 function fail() {
   const sun = light.some((d) => d.on);
   $("note").textContent = sun ? "The sun cannot draw that many pictures at that time. Take fewer, or let the page find the best time under “Your window”." : `On this day the sun does not reach far enough into a window that looks ${wayOf(wish.facing)}. Turn the window or choose another day.`;
-  $("build").disabled = $("build-too").disabled = true;
+  $("build").disabled = $("build-too").disabled = $("kit").disabled = true;
   drawDay();
   return false;
 }
@@ -296,7 +296,7 @@ async function renew(keepView) {
 }
 let soon = 0;
 const later = (keepView = true) => { clearTimeout(soon); soon = setTimeout(() => renew(keepView), 160); };
-function broken(x) { console.error(x); $("note").textContent = "The room could not be drawn on this device. It needs WebGPU or WebGL 2."; $("build").disabled = $("build-too").disabled = $("play").disabled = true; }
+function broken(x) { console.error(x); $("note").textContent = "The room could not be drawn on this device. It needs WebGPU or WebGL 2."; $("build").disabled = $("build-too").disabled = $("kit").disabled = $("play").disabled = true; }
 new ResizeObserver(() => { if (!room || !scene) return; room.resize(...fitCanvas()); if (!turned) stand(); drawDay(); want(0); }).observe(canvasBox);
 
 /// Tells the rest of the page about a new design.
@@ -407,18 +407,28 @@ const holes = (svg) => [...svg.slice(svg.lastIndexOf('d="')).matchAll(/M([\d.]+)
 function detail(f) {
   const c = $("detail"), r = devicePixelRatio, w = (c.width = c.clientWidth * r), h = (c.height = c.clientHeight * r), g = c.getContext("2d");
   const read = (i) => holes(new TextDecoder().decode(room.sheet(i, 0))), inner = read(1), outer = read(0);
+  $("count").textContent = (inner.length + outer.length).toLocaleString("en");
   // Around the middle of the first picture's holes, 240 mm wide.
   const x0 = inner.reduce((s, q) => s + q[0], 0) / inner.length - 120, k = w / 240, y0 = inner.reduce((s, q) => s + q[1], 0) / inner.length - h / k / 2;
   const put = (list, colour) => { g.fillStyle = colour; for (const [a, b, e, d] of list) if (e > x0 && a < x0 + 240 && d > y0 && b < y0 + h / k) g.fillRect((a - x0) * k, (b - y0) * k, (e - a) * k, (d - b) * k); };
   put(outer, "#e9e4da52"); put(inner, "#ffb020");
 }
 document.querySelectorAll("[data-sheet]").forEach((b) => (b.onclick = () => {
-  const kind = +b.dataset.kind, a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([room.sheet(+b.dataset.sheet, kind)], { type: kind ? "application/dxf" : "image/svg+xml" }));
-  a.download = `sunreel-${+b.dataset.sheet ? "inner" : "outer"}.${kind ? "dxf" : "svg"}`;
+  const kind = +b.dataset.kind;
+  save(room.sheet(+b.dataset.sheet, kind), ["image/svg+xml", "application/dxf", "application/pdf"][kind], `sunreel-${+b.dataset.sheet ? "inner" : "outer"}.${["svg", "dxf", "pdf"][kind]}`);
+}));
+$("kit").onclick = $("kit-too").onclick = () => {
+  // Two neighbours of the bird look almost the same. Its fourth picture has the wings on the other side.
+  const { pictures: all, w, h } = scene, other = all[wish.kind === "bird" ? 3 : 1] ?? new Uint8Array(w * h);
+  save(room.kit(all[0], other, w, h), "application/pdf", "sunreel-test-kit.pdf");
+};
+function save(bytes, type, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type }));
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-}));
+}
 
 // ---------------------------------------------------------------- the link
 

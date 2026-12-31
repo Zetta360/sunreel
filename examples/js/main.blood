@@ -100,14 +100,24 @@ pub fn sunreel_facts(held: u64, mut out: [f32]) -> u32 {
 }
 
 /// Writes a sheet as a file into `out` if it fits, and returns how long it is. `which` is 0 for the outer sheet and 1
-/// for the inner one, `kind` is 0 for SVG and 1 for DXF.
+/// for the inner one, `kind` is 0 for SVG, 1 for DXF and 2 for PDF.
 @export("sunreel_sheet")
 pub fn sunreel_sheet(held: u64, which: u32, kind: u32, mut out: [u8]) -> u32 {
     let .Some(h) = std.hot.try_box_take<Held>(held) else { return 0u32 }
     let sheet = if which == 0u32 { h.screen.outer() } else { h.screen.inner_sheet() }
-    let bytes = if kind == 1u32 { sheet.dxf() } else { sheet.svg(if which == 0u32 { "Sunreel, outer sheet" } else { "Sunreel, inner sheet" }) }
+    let bytes = if kind == 2u32 { sheet.pdf() } else if kind == 1u32 { sheet.dxf() } else { sheet.svg(if which == 0u32 { "Sunreel, outer sheet" } else { "Sunreel, inner sheet" }) }
     if bytes.len() <= out.len() { for i in 0..bytes.len() { out[i] = bytes[i] } }
     let _ = std.hot.try_box_put<Held>(held, move h)
+    bytes.len().to_u32()
+}
+
+/// Writes the kit to try by hand as a PDF into `out` if it fits, and returns how long it is. Both pictures have `pw` x `ph`
+/// bytes.
+@export("sunreel_kit")
+pub fn sunreel_kit(first: [u8], second: [u8], pw: u32, ph: u32, mut out: [u8]) -> u32 {
+    if pw < 2u32 || ph < 2u32 || first.len() != pw.to_u64() * ph.to_u64() || second.len() != first.len() { return 0u32 }
+    let bytes = sunreel.kit_pdf(first, second, pw, ph)
+    if bytes.len() <= out.len() { for i in 0..bytes.len() { out[i] = bytes[i] } }
     bytes.len().to_u32()
 }
 

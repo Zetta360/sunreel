@@ -163,12 +163,14 @@ SUN</textarea>
 
 <section class="part" aria-labelledby="t-make">
   <header><h2 id="t-make">make one</h2>
-    <p>small first. a sheet of card, a sunny wall and some patience.</p></header>
+    <p>small first. two sheets of film, a sunny wall and your hands.</p></header>
   <ol class="show steps">
-    <li><b>cut</b><p>both sheets, from thin dark card or metal, or printed black on clear film. the files are in real size, SVG or DXF.</p></li>
-    <li><b>hold</b><p>them <span class="gap">14 mm</span> apart in the window. slits outside, pictures inside.</p></li>
-    <li><b>wait</b><p>for <mark class="when">11:20</mark></p></li>
-    <li class="last"><button type="button" class="main" id="build-too">get the two sheets</button></li>
+    <li><b>print</b><p>the test kit: your first two pictures, on two sheets of clear film. A4, and page one says how.</p></li>
+    <li><b>hold</b><p>it upright in the sun, about 70 cm from a bright wall.</p></li>
+    <li><b>turn</b><p>it a little, by hand, and <mark>the picture changes</mark></p></li>
+    <li class="last"><button type="button" class="main" id="kit">get the test kit</button></li>
+    <li class="last"><p>it works? then the window. its sheets have thousands of holes, too many to cut, so have them printed black on clear film. they hang <span class="gap">14 mm</span> apart. from <mark class="when">11:20</mark> on, the sun does the turning.</p></li>
+    <li class="last"><button type="button" id="build-too">get the two sheets</button></li>
   </ol>
 </section>
 
@@ -204,12 +206,21 @@ SUN</textarea>
   <canvas id="detail" aria-label="A piece of both sheets in real proportion"></canvas>
   <p class="hint">A piece of both, seen from outside: slits of the outer sheet in grey, pictures on the inner sheet in light.</p>
   <div class="files">
-    <button data-sheet="0" data-kind="0">Outer sheet, SVG</button><button data-sheet="1" data-kind="0">Inner sheet, SVG</button>
-    <button data-sheet="0" data-kind="1">Outer sheet, DXF</button><button data-sheet="1" data-kind="1">Inner sheet, DXF</button>
+    <button data-sheet="0" data-kind="2">Outer sheet, PDF to print</button><button data-sheet="1" data-kind="2">Inner sheet, PDF to print</button>
   </div>
+  <details><summary>Outlines for a cutter</summary>
+    <p>Only for small pieces. These two sheets have <b id="count"></b> holes together.</p>
+    <div class="files">
+      <button data-sheet="0" data-kind="0">Outer sheet, SVG</button><button data-sheet="1" data-kind="0">Inner sheet, SVG</button>
+      <button data-sheet="0" data-kind="1">Outer sheet, DXF</button><button data-sheet="1" data-kind="1">Inner sheet, DXF</button>
+    </div>
+  </details>
+  <h3>Try it small first</h3>
+  <p>The test kit has your first two pictures on two sheets of A4. You turn it by hand, so there is no need to wait for the sun. Short words work best.</p>
+  <div class="files"><button id="kit-too">Test kit, PDF</button></div>
   <h3>How to build it</h3>
   <ol>
-    <li>Cut both sheets from thin dark card or metal, or have them printed black on clear film.</li>
+    <li>Have both sheets printed in real size (100 %), black on clear film that does not stretch. The black must let no light through. If the window is wider than the film, it takes several strips side by side.</li>
     <li>Hold them <b class="gap"></b> apart, the slits outside and the pictures inside. The files show both <b>as seen from outside</b>. Turned around, everything would be mirrored.</li>
     <li>Line up their lower left corners. Half a slit (<b class="half"></b>) to the side moves the pictures by about <b class="slip"></b>.</li>
   </ol>
@@ -217,7 +228,7 @@ SUN</textarea>
   <table><thead><tr><th>Later</th><th>Time</th><th>Height on the wall</th><th>Seen</th></tr></thead><tbody id="again"></tbody></table>
   <p id="back"></p>
   <h3>What is certain</h3>
-  <p>For testing, exact light rays were shot through the cuts of such files, with the true size of the sun in the sky, and the pictures came out. The calculation counts neither the thickness of the sheets nor the slight bending of light at narrow slits, and nobody has built a full-size window yet. Try a small piece first.</p>
+  <p>For testing, exact light rays were shot through the cuts of such files, with the true size of the sun in the sky, and the pictures came out. The calculation counts neither the thickness of the sheets nor the slight bending of light at narrow slits, and nobody has built a full-size window yet. Try the kit first.</p>
 </dialog>
 </body>
 </html>
