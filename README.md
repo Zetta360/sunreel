@@ -4,7 +4,7 @@
 
 **Tell the sun what to draw on your wall, and at what time.** Two dark sheets in the window do the rest.
 
-**[Open it in the browser ↗](https://zetta360.github.io/sunreel/)**
+**[Open it in the browser ↗](https://zetta360.github.io/sunreel/)** or [watch the film](https://zetta360.github.io/sunreel/film.mp4), 51 seconds with sound.
 
 You write a word, draw a small film, or choose a clock. Sunreel works out two sheets with narrow slits for your window.
 At 11:30 the sun writes HELLO on the wall behind the room, an hour later SUN, and in between there are only patches of

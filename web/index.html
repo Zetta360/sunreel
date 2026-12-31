@@ -60,8 +60,18 @@ SUN</textarea>
     <div data-for="clock" hidden><p class="hint">the sun writes the time on your wall, a new one every ten minutes. <span id="span"></span> later the slits repeat, and the times would be wrong.</p></div>
     <div data-for="bird" hidden><p class="hint">a bird that beats its wings once every half hour. <span class="do">play the day.</span></p></div>
     <button id="where" type="button" class="where" popovertarget="place"><span id="place-now"></span> <span class="link">change</span></button>
-    <div class="go"><button id="build" type="button" class="main">get the two sheets</button></div>
+    <div class="go"><button id="build" type="button" class="main">get the two sheets</button><a id="film-link" class="do" href="film.mp4">watch the film</a></div>
     <p id="note" role="status">setting up the room…</p>
+  </div>
+</section>
+
+<section class="part broad" aria-labelledby="t-film">
+  <header><h2 id="t-film">the film</h2></header>
+  <div class="show">
+    <div class="line"><p>51 seconds, <strong>with sound</strong>. the letters, the birds and the days of the year play the notes.</p></div>
+    <p>filmed from this page, picture by picture. the sound is not a recording. it is worked out, like the light.</p>
+    <div class="film"><video id="film" src="film.mp4" poster="film.png" width="1920" height="1080" preload="none" loading="lazy" controls playsinline aria-label="The film of this page. The sun writes HELLO and SUN on a wall. Two sheets with slits spell SOLAR. A flock of birds flies through a sheet of strips. The sun draws a figure eight in a year. A bird of light crosses a room. Sunset."></video>
+      <button id="roll" type="button" class="main" hidden>play the film</button></div>
   </div>
 </section>
 

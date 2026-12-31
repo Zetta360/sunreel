@@ -374,6 +374,14 @@ $("file").onchange = async () => { const f = $("file").files[0]; $("file").value
 
 // ---------------------------------------------------------------- the sheets
 
+// The film waits behind one button. At its end the button is back.
+const film = $("film"), roll = $("roll");
+const waiting = (on) => { film.controls = !on; roll.hidden = !on; };
+waiting(true);
+// With a keyboard the player takes over from the button. A finger or a mouse needs no frame around it.
+roll.onclick = (e) => { waiting(false); if (!e.detail) film.focus({ preventScroll: true }); film.play().catch(() => {}); };
+film.onended = () => { film.load(); waiting(true); };
+$("film-link").onclick = (e) => { e.preventDefault(); stop(); film.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); roll.onclick(e); };
 $("build-too").onclick = () => $("build").click();
 $("build").onclick = () => {
   stop();
