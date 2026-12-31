@@ -23,12 +23,11 @@ priv fn space(room: [f32]) -> sunreel.Space {
     sunreel.Space { wide: room[3], high: room[5], deep: room[4], from: (room[4] - room[0]) * 0.5f32, to: (room[4] + room[0]) * 0.5f32, sill: room[2], top: room[2] + room[1] }
 }
 
-/// Writes the 14 numbers of `sunreel.sun_curve` for the eight days from `from` on.
-@export("sunreel_curve")
-pub fn sunreel_curve(from: f64, mut out: [f64]) -> u32 {
-    if out.len() != 14u64 { return 0u32 }
-    let curve = sunreel.sun_curve(from)
-    for i in 0..14u64 { out[i] = curve[i] }
+/// Writes the numbers of `sunreel.sun_curves` for a year from the day `from` on, 14 for each eight days.
+@export("sunreel_curves")
+pub fn sunreel_curves(from: f64, mut out: [f64]) -> u32 {
+    if out.len() != sunreel.CURVES * 14u64 { return 0u32 }
+    sunreel.sun_curves(from, mut out)
     1u32
 }
 
