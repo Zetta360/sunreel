@@ -17,7 +17,57 @@ sunAt(new Date("2027-06-21T12:30+03:00"), { latitude: 44.43, longitude: 26.1 });
 from 1950 to 2099 work.
 
 Without npm, save [sun.js](https://zetta360.github.io/sunreel/sun.js) next to your own code and import `"./sun.js"`. It is one file
-of 31 KB and needs nothing else. In Node, your code has to be a module, for example with a name that ends in `.mjs`.
+of 31 KB and needs nothing else. For what comes next, save [times.js](https://zetta360.github.io/sunreel/times.js) beside it. In Node, your code has to be a module, for example with a name that ends in `.mjs`.
+
+## What you can do with it
+
+```js
+import { sunAt, sunTimes, sunWhen, sunOn, sunVector } from "sunreel";
+
+const place = { latitude: 44.43, longitude: 26.1 }; // Bucharest
+const sun = sunAt(new Date("2027-06-21T18:00+03:00"), place); // { height: 29.731, azimuth: 274.704 }
+```
+
+**The right minute for a photo.** Sunrise, sunset, and the warm light after the one and before the other:
+
+```js
+const day = sunTimes(new Date("2027-06-21T12:00+03:00"), place);
+
+day.rise; // 05:31:03 in Bucharest, as a Date
+day.goldStarts; // 20:18:58, the sun is down to 6 degrees
+day.set; // 21:03:39
+day.daylight; // 15.54 hours
+```
+
+There are `nightEnds`, `dawn`, `rise`, `goldEnds`, `noon`, `goldStarts`, `set`, `dusk` and `nightStarts`, and `highest`, the height at
+noon. Near the poles a time is `null` if it does not come that day. Give a moment from around midday of the day you mean, in the
+time of the place, and time zones cannot get in the way.
+
+**When does the sun stand right at the end of the street?** Or clear the roof of the house opposite?
+
+```js
+sunWhen({ from: new Date("2027-06-21T12:00+03:00"), azimuth: 270 }, place); // [{ at: 17:32:24, height: 34.646, azimuth: 270 }]
+sunWhen({ from: new Date("2027-06-21T12:00+03:00"), height: 10 }, place); // in the evening, and the next morning
+```
+
+It looks 24 hours ahead, or as far as `hours` says, up to a year.
+
+**Blinds and solar panels.** How does the sun meet a window to the west, and a panel on the roof?
+
+```js
+sunOn(sun, { facing: 270 }); // { angle: 30.07, share: 0.865, steep: 29.81 }
+sunOn(sun, { facing: 180, tilt: 35 }).share; // 0.365 of what a panel gets that looks right at the sun
+```
+
+`steep` is how steeply the light comes down as seen from the side. Slats that are turned `90 - steep` degrees from flat, with the outer
+edge down, face the light. They let none of it straight through if they are no further apart than they are deep. `share` is the angle alone: clouds and haze are not in it.
+
+**A 3D room with the real sun.** `x` goes to the east, `y` up and `z` to the south:
+
+```js
+const { x, y, z } = sunVector(sun);
+light.position.set(x * 50, y * 50, z * 50); // a DirectionalLight of three.js
+```
 
 **And tell the sun what to draw on a wall, and at what time.**
 
@@ -99,7 +149,11 @@ const screen = design({
 
 | | |
 |---|---|
-| `sunAt(date, { latitude, longitude })` | Where the sun stands, also alone from `"sunreel/sun.js"`, which loads faster: `height` above the horizon and `azimuth` from north over east, in degrees. From 1973 to 2025 within 0.0005 degrees of NASA, with the sun at least one degree up and not right at the poles, see [the comparison](https://github.com/Zetta360/sunreel#how-exact-the-sun-is). |
+| `sunTimes(day, place)` | Sunrise, sunset, noon, twilight and golden hours of a day. |
+| `sunWhen({ from, hours, height }, place)` or with `azimuth` | When the sun is at a height or in a direction. |
+| `sunOn(sun, { facing, tilt })` | How the sun meets a window, a wall or a panel. |
+| `sunVector(sun)` | The direction towards the sun, for 3D programs. |
+| `sunAt(date, { latitude, longitude })` | Where the sun stands, also alone from `"sunreel/sun.js"`, which loads faster: `height` above the horizon and `azimuth` from north over east, in degrees. From 1973 to 2025 within 0.0005 degrees of NASA, with the sun at least one degree up and not right at the poles, see [the comparison](https://github.com/Zetta360/sunreel#how-exact-the-sun-is). With `{ air: false }` as a third argument, the height leaves out the bending of light in the air. |
 | `sunHours({ place, window, room, from })` | Looks through a day: when can the sun draw in this room, on which surface, and how large? Start here if you are unsure about the time. |
 | `design({ place, window, room, pictures })` | Works out the sheets. If it is not possible, the error says why. |
 | `screen.outer`, `screen.inner` | The sheets, each with `pdf()` to print, and `svg()` and `dxf()` to cut. |
@@ -121,6 +175,10 @@ option is explained in the types that come with the package.
 
 ## Good to know
 
+- Sunrise and sunset are those of almanacs: for a flat horizon and ordinary air. Hills, houses and the weather shift the real ones, often
+  by more than a minute. With that definition the times are within a tenth of a second of NASA's data, in 30 moments of five days from
+  1976 to 2027.
+- `sunTimes`, `sunWhen`, `sunOn` and `sunVector` are also on their own in `"sunreel/times.js"`, without the program for the sheets.
 - A low sun reaches the walls, a high one only the floor. `sunHours()` shows which at every hour.
 - The window has to be at least about 40 cm wide and high, or no picture fits through it. The wall around it is taken as
   25 cm thick.

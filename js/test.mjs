@@ -1,7 +1,8 @@
 // Tests the package as it is published: tools/js.sh, then node --test js/test.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
-import { design, sunAt, sunHours, testKit } from "../build/js/index.js";
+import { runInNewContext } from "node:vm";
+import { design, sunAt, sunHours, sunOn, sunTimes, sunVector, sunWhen, testKit } from "../build/js/index.js";
 
 const place = { latitude: 44.43, longitude: 26.1 }, window = { width: 1.4, height: 1.3, facing: 225 };
 const picture = (width, height, on) => ({ width, height, data: Uint8Array.from({ length: width * height }, (_, i) => (on((i % width) / width, Math.floor(i / width) / height) ? 255 : 0)) });
@@ -172,6 +173,107 @@ test("the sun goes on evenly from one curve to the next and through a leap secon
   assert.throws(() => sunAt(first), /place.latitude/);
 });
 
+// For these moments NASA's Horizons gives a sun without air at -6, -5/6, 6, due south or north, -5/6 and -18 degrees, each to
+// 0.0001 degrees. That is 0.05 seconds or less.
+const DAYS = [
+  ["2027-06-21T10:00Z", 44.43, 26.1, "2027-06-21T01:54:13.788Z", "2027-06-21T02:31:03.445Z", "2027-06-21T03:15:44.405Z", "2027-06-21T10:17:21.329Z", "2027-06-21T18:03:39.413Z", "2027-06-21T20:32:16.865Z"],
+  ["2025-09-22T02:00Z", -33.87, 151.21, "2025-09-21T19:20:07.807Z", "2025-09-21T19:45:00.799Z", "2025-09-21T20:17:56.014Z", "2025-09-22T01:47:56.706Z", "2025-09-22T07:51:24.202Z", "2025-09-22T09:14:47.871Z"],
+  ["1999-08-11T11:00Z", 48.2, 16.37, "1999-08-11T03:07:21.738Z", "1999-08-11T03:42:29.407Z", "1999-08-11T04:26:20.241Z", "1999-08-11T10:59:45.930Z", "1999-08-11T18:16:07.269Z", "1999-08-11T20:26:24.328Z"],
+  ["2024-02-29T13:30Z", 64.15, -21.94, "2024-02-29T07:49:02.810Z", "2024-02-29T08:37:15.201Z", "2024-02-29T09:45:52.253Z", "2024-02-29T13:40:08.453Z", "2024-02-29T18:44:24.697Z", "2024-02-29T21:25:03.246Z"],
+  ["1976-10-02T17:00Z", 40.71, -74.01, "1976-10-02T10:26:26.341Z", "1976-10-02T10:53:44.711Z", "1976-10-02T11:30:07.845Z", "1976-10-02T16:45:15.647Z", "1976-10-02T22:36:07.468Z", "1976-10-03T00:06:59.597Z"],
+];
+test("the sun rises and sets when NASA's data says so", () => {
+  for (const [day, latitude, longitude, ...times] of DAYS) {
+    const t = sunTimes(new Date(day), { latitude, longitude });
+    ["dawn", "rise", "goldEnds", "noon", "set", "nightStarts"].forEach((name, i) => assert.ok(Math.abs(t[name] - new Date(times[i])) < 100, `${day} ${name}: ${t[name].toISOString()}, not ${times[i]}`));
+  }
+  // The day is the same for every moment in it, and the times are in order.
+  const at = (hour) => sunTimes(new Date(Date.UTC(2027, 5, 20, 22, 30) + hour * 3600000), place), noon = at(12);
+  for (const hour of [0.5, 6, 23]) assert.ok(Math.abs(at(hour).rise - noon.rise) <= 1);
+  const order = ["nightEnds", "dawn", "rise", "goldEnds", "noon", "goldStarts", "set", "dusk", "nightStarts"].map((name) => +noon[name]);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.ok(Math.abs(noon.daylight - (noon.set - noon.rise) / 3600000) < 1e-5 && Math.abs(noon.highest - 69.0128) < 0.001);
+});
+
+test("near the poles the sun can stay up or down", () => {
+  const tromso = { latitude: 69.65, longitude: 18.96 }, summer = sunTimes(new Date("2027-06-21T11:00Z"), tromso), winter = sunTimes(new Date("2027-12-21T11:00Z"), tromso);
+  assert.deepEqual([summer.rise, summer.set, summer.dusk, summer.daylight], [null, null, null, 24]);
+  assert.deepEqual([winter.rise, winter.set, winter.goldEnds, winter.daylight], [null, null, null, 0]);
+  // As the Naval Observatory of the USA has it: 08:31 and 12:53.
+  assert.ok(Math.abs(winter.dawn - new Date("2027-12-21T08:31Z")) < 31000 && Math.abs(winter.dusk - new Date("2027-12-21T12:53Z")) < 31000);
+  // At the pole it rises once a year, and not at any time of the day.
+  const pole = sunTimes(new Date("2027-03-18T12:00Z"), { latitude: 89.99, longitude: 0 });
+  assert.ok(pole.rise && !pole.set && pole.daylight > 0 && pole.daylight < 24);
+  assert.ok(sunTimes(new Date("2027-06-21T12:00Z"), { latitude: 90, longitude: 0 }).daylight === 24);
+});
+
+test("at every time the sun is as high as it should be, all over the world", () => {
+  let seed = 3; const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, levels = { nightEnds: -18, dawn: -6, rise: -50 / 60, goldEnds: 6, goldStarts: 6, set: -50 / 60, dusk: -6, nightStarts: -18 };
+  for (let i = 0; i < 2000; i++) {
+    const p = { latitude: random() * 180 - 90, longitude: random() * 360 - 180 }, day = new Date(Date.UTC(1950, 0, 3) + random() * 149.9 * 365.25 * 864e5), t = sunTimes(day, p), what = `${day.toISOString()} ${JSON.stringify(p)}`, high = (at) => sunAt(at, p, { air: false }).height;
+    assert.ok(Math.abs(t.noon - day) < 12.01 * 3600000, what);
+    for (const [name, level] of Object.entries(levels)) {
+      if (t[name]) assert.ok(Math.abs(high(t[name]) - level) < 0.0003, `${what} ${name}`);
+      // Not there only if the sun does not get that far, or does not get away from there.
+      else if (Math.abs(p.latitude) < 88) assert.ok(high(t.noon) < level + 0.01 || high(new Date(+t.noon + 12 * 3600000)) > level - 0.5 || high(new Date(+t.noon - 12 * 3600000)) > level - 0.5, `${what} no ${name}`);
+    }
+  }
+});
+
+test("the sun is found at a height and in a direction", () => {
+  const from = new Date("2027-06-21T00:00+03:00"), high = sunWhen({ from, height: 30 }, place), west = sunWhen({ from, azimuth: 270 }, place);
+  assert.equal(high.length, 2);
+  for (const s of high) assert.ok(Math.abs(s.height - 30) < 0.0001 && Math.abs(sunAt(s.at, place).height - 30) < 0.0001);
+  // Due west once a day, and not when it is due east.
+  assert.equal(west.length, 1);
+  assert.ok(Math.abs(west[0].azimuth - 270) < 0.0001 && west[0].at > high[0].at);
+  // As often as with a look at every half minute, also where the sun only just gets there.
+  const top = sunTimes(new Date("2027-06-21T10:00Z"), place).highest;
+  assert.equal(sunWhen({ from, height: top - 0.00001 }, place).length, 2);
+  assert.equal(sunWhen({ from, height: top + 0.00001 }, place).length, 0);
+  let seed = 9; const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  for (let i = 0; i < 300; i++) {
+    const p = { latitude: random() * 178 - 89, longitude: random() * 360 - 180 }, at = new Date(Date.UTC(1950, 0, 1) + random() * 149.9 * 365.25 * 864e5), up = i % 2, value = up ? random() * 100 - 40 : random() * 360;
+    const off = (t) => { const s = sunAt(new Date(t), p); return up ? s.height - value : ((s.azimuth - value + 540) % 360) - 180; };
+    let count = 0; for (let t = +at, a = off(t); t < +at + 864e5; t += 30000) { const b = off(t + 30000); if (a < 0 !== b < 0 && Math.abs(a - b) < 180) count++; a = b; }
+    assert.equal(sunWhen({ from: at, [up ? "height" : "azimuth"]: value }, p).length, count, `${at.toISOString()} ${JSON.stringify(p)} ${up ? "height" : "azimuth"} ${value}`);
+  }
+  // A whole year, and not past the end of what is known.
+  assert.equal(sunWhen({ from: new Date("2027-01-01T00:00Z"), hours: 8760, azimuth: 180 }, place).length, 365);
+  assert.ok(sunWhen({ from: new Date("2099-12-31T00:00Z"), hours: 48, height: 10 }, place).every(({ at }) => at < new Date("2100-01-01T00:00Z")));
+  assert.throws(() => sunWhen({ from }, place), /either a height or an azimuth/);
+  assert.throws(() => sunWhen({ from, height: 1, azimuth: 1 }, place), /either a height or an azimuth/);
+  assert.throws(() => sunWhen({ from, height: 1, hours: 9000 }, place), /hours must be a number from 0 to 8784/);
+});
+
+test("the air can be left out", () => {
+  // Without air the sun of NASA's first moment is 0.0245 degrees lower. High up it makes next to no difference, and below the horizon none.
+  const both = (at, p) => [sunAt(at, p), sunAt(at, p, { air: false })], [a, b] = both(new Date("1975-01-30T12:00Z"), { latitude: 14.353, longitude: 50.033 });
+  assert.equal(a.azimuth, b.azimuth);
+  assert.ok(a.height - b.height > 0.02 && a.height - b.height < 0.03);
+  const night = both(new Date("2027-06-21T22:00Z"), place);
+  assert.equal(night[0].height, night[1].height);
+  assert.deepEqual(sunAt(first, place, {}), sunAt(first, place));
+});
+
+test("the sun meets a surface as it should", () => {
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a}, not ${b}`), sun = { height: 30, azimuth: 180 };
+  near(sunOn(sun, { facing: 180 }).angle, 30);
+  near(sunOn(sun, { facing: 180, tilt: 60 }).angle, 0); near(sunOn(sun, { facing: 180, tilt: 60 }).share, 1);
+  near(sunOn(sun, { facing: 77, tilt: 0 }).share, 0.5);
+  assert.deepEqual([sunOn(sun, { facing: 0 }).share, sunOn(sun, { facing: 0 }).steep], [0, null]);
+  // From the side the light looks steeper: with the sun 60 degrees aside, half as far into the room for the same height.
+  near(sunOn({ height: 30, azimuth: 240 }, { facing: 180 }).steep, Math.atan(Math.tan(Math.PI / 6) / 0.5) * 180 / Math.PI);
+  assert.deepEqual([sunOn({ height: -5, azimuth: 180 }, { facing: 180 }).share, sunOn({ height: -5, azimuth: 180 }, { facing: 180 }).steep], [0, null]);
+  const v = sunVector({ height: 30, azimuth: 90 }); near(v.x, Math.sqrt(3) / 2); near(v.y, 0.5); near(v.z, 0);
+  near(sunVector(sun).z, Math.sqrt(3) / 2);
+  // The share is the product of both directions, as in any 3D program.
+  const s = sunAt(first, place), to = sunVector(s), wall = sunVector({ height: 0, azimuth: 225 });
+  near(sunOn(s, { facing: 225 }).share, to.x * wall.x + to.y * wall.y + to.z * wall.z);
+  assert.throws(() => sunOn(s), /facing must be a number/);
+  assert.throws(() => sunOn(undefined, { facing: 1 }), /sun\.height must be a number/);
+});
+
 test("rays through the holes of the files draw the pictures", () => {
   const screen = two(), outer = holes(screen.outer.svg()), inner = holes(screen.inner.svg());
   assert.ok(outer.count > 500 && inner.count > 5000);
@@ -287,10 +389,22 @@ test("errors say what is wrong", () => {
   assert.throws(ask({ pictures: [{ at: first, image: F }, { at: later, image: picture(10, 10, () => true) }] }), /same size/);
   assert.throws(ask({ pictures: [{ at: first, image: F }, { at: new Date(+first + 1000), image: ring }] }), /cannot keep these pictures apart/);
   assert.throws(ask({ window: { width: 10, height: 5, facing: 180 }, room: { width: 12 }, pitch: 0.004, row: 0.002 }), /too fine/);
-  assert.throws(() => design(), TypeError);
+  assert.throws(() => design(), /window\.width must be a number/);
+  assert.throws(() => sunHours(), /window\.width must be a number/);
+  assert.throws(ask({ pictures: [{ at: first, image: picture(1024, 2, () => true) }] }), /1024 x 2 pixels is too wide/);
+  assert.doesNotThrow(ask({ room: null }));
   assert.throws(() => two().light(first, { on: "ceiling" }), /on must be one of/);
   assert.throws(() => two().again(5, 1), /no picture 5/);
   assert.throws(() => two().again("length", 1), /no picture length/);
+});
+
+test("dates can come from another frame, and the end of time is kept", () => {
+  const other = runInNewContext("new Date(Date.UTC(2027, 0, 15, 13, 45))");
+  assert.ok(!(other instanceof Date));
+  assert.deepEqual(sunAt(other, place), sunAt(first, place));
+  assert.throws(() => sunAt({ getTime: () => 0 }, place), /valid Date/);
+  const end = sunHours({ place, window, from: new Date("2099-12-31T12:00Z") });
+  assert.ok(end.length && end.every(({ at }) => at < new Date("2100-01-01T00:00Z")));
 });
 
 test("pictures with values that are not from 0 to 255 are refused", () => {

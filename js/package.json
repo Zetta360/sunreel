@@ -1,9 +1,9 @@
 {
   "name": "sunreel",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Know where the sun is, for any place and any minute, and tell it what to draw on your wall.",
-  "keywords": ["sun", "sunlight", "solar-position", "sun-position", "azimuth", "elevation", "sundial", "window", "facade", "laser-cutting", "svg", "dxf", "wasm"],
+  "keywords": ["sun", "sunlight", "solar-position", "sun-position", "sunrise", "sunset", "twilight", "golden-hour", "azimuth", "elevation", "sundial", "window", "facade", "laser-cutting", "svg", "dxf", "wasm"],
   "homepage": "https://zetta360.github.io/sunreel/",
   "repository": { "type": "git", "url": "git+https://github.com/Zetta360/sunreel.git", "directory": "js" },
   "bugs": "https://github.com/Zetta360/sunreel/issues",
@@ -12,7 +12,7 @@
   "type": "module",
   "main": "./index.js",
   "types": "./index.d.ts",
-  "files": ["index.js", "index.d.ts", "sun.js", "sun.d.ts", "wasm.js", "licences.txt"],
+  "files": ["index.js", "index.d.ts", "sun.js", "sun.d.ts", "times.js", "times.d.ts", "wasm.js", "CHANGELOG.md", "licences.txt"],
   "sideEffects": false,
   "engines": { "node": ">=20" }
 }
