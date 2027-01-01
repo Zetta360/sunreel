@@ -11,6 +11,9 @@ mkdir -p "$out"
 bridges=("$root"/.blood/pkgs/*/web/bridge.mjs)
 [ ${#bridges[@]} = 1 ] || { echo "More than one Fletch in .blood. Delete .blood and try again." >&2; exit 1; }
 cp "$(dirname "${bridges[0]}")"/{bridge,webgl2,wgsl}.mjs "$root"/web/* "$root/docs/preview.jpg" "$root/bench/results.json" "$out/"
+# The sun on its own, for everybody who wants to use it: the same file as in the package.
+"$root/tools/blood.sh" build sunreel_sun.root --target wasm32-unknown-unknown --emit cdylib --release --opt s -o build/sunreel_sun.wasm
+node "$root/tools/sun-js.mjs" "$root/build/sunreel_sun.wasm" "$out/sun.js"
 # Parts of Blood, Fletch and a font are in the page, and their licences ask for these notices.
 { echo "Sunreel"; echo; cat "$root/LICENSE"
   printf '\n\n==== Fletch ====\n\n'; cat "$root/licences/fletch.txt"
