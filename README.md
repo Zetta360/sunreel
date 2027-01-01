@@ -122,7 +122,7 @@ All tests run on GitHub for every pull request, see [tests.yml](.github/workflow
 
 ## What was checked
 
-- The sun stands where NASA says, within 0.0005 degrees from 1973 to 2025. See [below](#how-exact-the-sun-is).
+- The sun stands where NASA says, within 0.0005 degrees from 1973 to 2025, once it is one degree up and not right at the poles. See [below](#how-exact-the-sun-is).
 - Rays from random points of the sun's disc, shot through both sheets, draw the pictures that were asked for. The same
   holds for sheets drawn from the cuts of the files alone, with all their bridges.
 - As much light arrives in the room as comes through the screen, and bounces neither lose nor add any.
@@ -172,7 +172,7 @@ better? Please tell us. What to know about the numbers:
 
 - **You will not see the difference on a wall.** The sun is 0.53 degrees wide, and most of these are good enough for that.
 - In four other draws Sunreel was first in both errors too.
-- The first eight are all excellent. Part of what the other seven are off, above all near the poles, is one small thing: the
+- The first eight are all excellent. Part of what the seven after Sunreel are off, above all near the poles, is one small thing: the
   axis of the Earth wobbles by some metres, and NASA measures the azimuth from where it really points. Sunreel does the
   same with the mean place of the axis.
 - Sunreel's path of the sun is fitted to Horizons, and Horizons is the measure here, which helps it a little. The moments of
@@ -185,7 +185,8 @@ better? Please tell us. What to know about the numbers:
 - `suncalc2`, `suncalc3`, `suncalc-ts` and `@math.gl/sun` use the method of the first `suncalc`. That one has become
   much more exact since. `sun-position_grena3` is made for 2010 and later, and was only asked about that.
 - **Sunreel is the fastest once it runs, and the second fastest to start.** The last column is how long a new program takes to
-  load a package and get answers about two different years. Sunreel takes 1.26 ms, and only `suncalc-ts` is
+  load a package and get answers about two different years, for Sunreel with `"sunreel/sun.js"`. The whole package,
+  `"sunreel"`, takes about 0.6 ms more. Sunreel takes 1.26 ms, and only `suncalc-ts` is
   faster, with 1.10 ms. That one is 0.31 degrees off, which is beside the sun. The next that is not, `@litejs/sun`,
   takes 1.40 ms, and the quickest that is less than 0.001 degrees off, `sunrise-sunset-js`, 2.92 ms.
 - It works out its first 32 answers one by one. Whoever asks about more days gets whole years at once, first one, then two,

@@ -1,5 +1,6 @@
 {
   "name": "sunreel",
+  "private": true,
   "version": "0.1.0",
   "description": "Know where the sun is, for any place and any minute, and tell it what to draw on your wall.",
   "keywords": ["sun", "sunlight", "solar-position", "sun-position", "azimuth", "elevation", "sundial", "window", "facade", "laser-cutting", "svg", "dxf", "wasm"],

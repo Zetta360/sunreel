@@ -27,8 +27,6 @@ no power. [See it in the browser](https://zetta360.github.io/sunreel/).
 
 **This is a simulation.** Nobody has built a full-size window from these files yet. Try the test kit first.
 
-It runs in browsers and in Node 20 or newer, and needs no other package.
-
 ## A heart on the wall, at five in the afternoon
 
 ```js
@@ -62,8 +60,13 @@ sheet has the slits, and the inner one the pictures.
 ```js
 import { testKit } from "sunreel";
 
-// `star` is a second picture, made like the heart above.
-writeFileSync("kit.pdf", testKit(heart, star));
+// A second picture, made like the heart above.
+const ring = { width: 96, height: 96, data: new Uint8Array(96 * 96) };
+for (let i = 0; i < ring.data.length; i++) {
+  if (Math.abs(Math.hypot((i % 96) - 47.5, Math.floor(i / 96) - 47.5) - 30) < 9) ring.data[i] = 255;
+}
+
+writeFileSync("kit.pdf", testKit(heart, ring));
 ```
 
 This makes a PDF for A4: one page that says how, and two for clear film. Hold them 10 mm apart in the sun and turn them a
@@ -96,7 +99,7 @@ const screen = design({
 
 | | |
 |---|---|
-| `sunAt(date, { latitude, longitude })` | Where the sun stands, also alone from `"sunreel/sun.js"`, which loads faster: `height` above the horizon and `azimuth` from north over east, in degrees. From 1973 to 2025 within 0.0005 degrees of NASA, see [the comparison](https://github.com/Zetta360/sunreel#how-exact-the-sun-is). |
+| `sunAt(date, { latitude, longitude })` | Where the sun stands, also alone from `"sunreel/sun.js"`, which loads faster: `height` above the horizon and `azimuth` from north over east, in degrees. From 1973 to 2025 within 0.0005 degrees of NASA, with the sun at least one degree up and not right at the poles, see [the comparison](https://github.com/Zetta360/sunreel#how-exact-the-sun-is). |
 | `sunHours({ place, window, room, from })` | Looks through a day: when can the sun draw in this room, on which surface, and how large? Start here if you are unsure about the time. |
 | `design({ place, window, room, pictures })` | Works out the sheets. If it is not possible, the error says why. |
 | `screen.outer`, `screen.inner` | The sheets, each with `pdf()` to print, and `svg()` and `dxf()` to cut. |
@@ -109,6 +112,12 @@ const screen = design({
 
 All sizes are in metres. Dates are ordinary JavaScript dates, so write the offset of the place, as in `+02:00`. Every
 option is explained in the types that come with the package.
+
+## Where it runs
+
+- In browsers and in Node 20 or newer, with `import`. Newer versions of Node can also load it with `require`. Tested in Chrome and Node.
+- `sunAt` also runs where WebAssembly is blocked, for example by a strict Content Security Policy. It is slower there.
+- Everything else needs WebAssembly. If your page has a Content Security Policy, add `'wasm-unsafe-eval'` to its `script-src`.
 
 ## Good to know
 
