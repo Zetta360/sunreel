@@ -5,6 +5,7 @@ const OLDEST = Date.UTC(1950, 0, 1), NEWEST = Date.UTC(2100, 0, 1), RAD = Math.P
 const CURVE = 8, YEAR = 46, YEARS = 149, FIRST = -18264, curves = new Float64Array(YEARS * YEAR * 14);
 const X0 = -0.9659258262890683, X1 = -0.7071067811865476, X2 = -0.25881904510252074;
 const seen = new Float64Array(3);
+const FADE = 0.3233063604405124;
 const last = new Float64Array(6).fill(NaN);
 let program = null, room = 0, alone = 0, done = 0;
 const cosine = ((turns) => { const v = 0.25 - Math.abs(turns - Math.floor(turns + 0.5)), w = v * v; return v * (6.28318530717927 + w * (-41.34170223990411 + w * (81.60524914907815 + w * (-76.70584754751779 + w * (42.05813497885506 + w * (-15.081484669709445 + w * 3.6658627553366965)))))); });
@@ -34,8 +35,8 @@ seen[1] = side * st + up * ct;
 seen[2] = far;
 });
 const look = ((days, o) => {
+if (alone >= 32 && !program) try { begin(); } catch { alone = -Infinity; }
 if (alone < 32) { alone++; direct(days); return; }
-if (!program) begin();
 for (let y = Math.floor(o / 14 / YEAR), more = Math.max(done, 1); more && done < YEARS; y = (y + 1) % YEARS) {
 const at = y * YEAR * 14;
 if (curves[at + 12] !== 0) continue;
@@ -80,10 +81,10 @@ const east = 0.0000015515 * cos - level * cosine(turns - 0.25), north = cos * z 
 const up = sin * z + cos * toward - 0.0000426352 * (1 - 0.00335 * sin * sin) / seen[2];
 const flat = Math.sqrt(east * east + north * north), high = angle(up, flat, Math.sqrt(up * up + flat * flat)), azimuth = angle(east, north, flat);
 const rest = 10.3 / (high + 5.11) * RAD, small = rest + rest * rest * rest / 3;
-return { height: high > -1 ? high + 0.017 * (flat - up * small) / (up + flat * small) + 0.0000321 : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
+return { height: high > -1 ? high + 0.017 * (flat - up * small) / (up + flat * small) + 0.0000321 : high > -3 ? high + FADE * (high + 3) : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
 });
 export function number(value, name, least, most) {
-if (typeof value !== "number" || !(value >= least && value <= most)) throw new RangeError(`sunreel: ${name} must be a number from ${least} to ${most}, not ${value}`);
+if (typeof value !== "number" || !(value >= least && value <= most)) throw new RangeError(`sunreel: ${name} must be a number from ${least} to ${most}, not ${typeof value === "string" ? `the text "${value}"` : value}`);
 return value;
 }
 export function moment(at, name) {
