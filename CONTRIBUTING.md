@@ -62,6 +62,14 @@ GitHub builds everything and runs all these tests. It takes some minutes, and fo
 after a click of the reviewer. A red cross is no drama: open "Details" and it says what went wrong. Green does not mean
 accepted. The tests know if the page works, and not if a change is good. That is what the review is for.
 
+## Releases on npm
+
+Only for those who may publish. Set the new version in `js/package.json` and merge it. Then, from a clean copy of `main`:
+
+1. `tools/js.sh` puts the package together, and `node --test js/test.mjs` tests it.
+2. `cd build/js && npm pack --dry-run` shows what goes out: 9 files, with `wasm.js` and `licences.txt`.
+3. `npm publish`, in that same folder. In `js` itself npm refuses, because that folder is not finished.
+
 ## What a change should keep
 
 - **It stays honest.** The page and the README say what was checked and what was not. Please do the same.

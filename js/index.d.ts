@@ -30,7 +30,10 @@ export interface Grey { width: number; height: number; data: Uint8Array }
 /** One value for each pixel, or red, green, blue and alpha as in the `ImageData` of a canvas. */
 export interface Picture { width: number; height: number; data: ArrayLike<number> }
 
-/** Where the sun stands: degrees above the horizon, and degrees from north over east. */
+/**
+ * Where the sun stands: degrees above the horizon, and degrees from north over east. The air bends the light of a low sun up, and
+ * that is in the height. From one to three degrees below the horizon it fades out, and further down it is left out.
+ */
 export function sunAt(at: Date, place: Place): { height: number; azimuth: number };
 
 export interface SunHour {

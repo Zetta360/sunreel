@@ -139,6 +139,26 @@ test("the sun is the same whatever was asked before", async () => {
   }
 });
 
+test("the sun sets and rises without a jump", () => {
+  for (const latitude of [0, 44.43, -60]) for (let t = Date.UTC(2027, 5, 21), before; t < Date.UTC(2027, 5, 22); t += 10000) {
+    const { height } = sunAt(new Date(t), { latitude, longitude: 26.1 });
+    // It turns 0.042 degrees in ten seconds, and the air adds up to a third.
+    if (before !== undefined) assert.ok(Math.abs(height - before) < 0.06, `${new Date(t).toISOString()}: ${before} to ${height}`);
+    before = height;
+  }
+});
+
+test("the sun goes on where WebAssembly is blocked, as by a strict Content Security Policy", async () => {
+  const { Module } = WebAssembly, days = Array.from({ length: 200 }, (_, i) => new Date(Date.UTC(1990, 0, 1 + i * 47, 9)));
+  let found;
+  try {
+    WebAssembly.Module = function () { throw new WebAssembly.CompileError("blocked"); };
+    const blocked = await import("../build/js/sun.js?blocked");
+    found = days.map((at) => blocked.sunAt(at, place));
+  } finally { WebAssembly.Module = Module; }
+  days.forEach((at, i) => { const sun = sunAt(at, place); assert.ok(Math.abs(found[i].height - sun.height) < 0.00002 && Math.abs(found[i].azimuth - sun.azimuth) < 0.00002, at.toISOString()); });
+});
+
 test("the sun goes on evenly from one curve to the next and through a leap second", () => {
   // 8 days share a curve. The first one starts on 29 December 1949 at noon.
   const step = 8 * 864e5, borders = Array.from({ length: 6800 }, (_, i) => Date.UTC(1949, 11, 29, 12) + (i + 1) * step);
@@ -261,7 +281,7 @@ test("errors say what is wrong", () => {
   assert.throws(ask({ window: { ...window, facing: 180 } }, new Date("2027-06-21T13:15+03:00")), /too little light .*sunHours/);
   assert.throws(ask({}, new Date("nonsense")), /pictures\[0\]\.at must be a valid Date/);
   assert.throws(ask({ window: { width: 140, height: 1.3, facing: 180 } }), /window\.width must be a number from 0\.3 to 10, not 140/);
-  assert.throws(ask({ place: { latitude: "44", longitude: 26 } }), /place\.latitude/);
+  assert.throws(ask({ place: { latitude: "44", longitude: 26 } }), /place\.latitude .*not the text "44"/);
   assert.throws(ask({ pictures: [] }), /list of 1 to 60/);
   assert.throws(ask({ pictures: [{ at: first, image: { width: 10, height: 10, data: [1, 2] } }] }), /must have 100 values, or 400/);
   assert.throws(ask({ pictures: [{ at: first, image: F }, { at: later, image: picture(10, 10, () => true) }] }), /same size/);
@@ -270,6 +290,18 @@ test("errors say what is wrong", () => {
   assert.throws(() => design(), TypeError);
   assert.throws(() => two().light(first, { on: "ceiling" }), /on must be one of/);
   assert.throws(() => two().again(5, 1), /no picture 5/);
+  assert.throws(() => two().again("length", 1), /no picture length/);
+});
+
+test("pictures with values that are not from 0 to 255 are refused", () => {
+  for (const data of [[0, 1, 0.5, 1], [0, 300, 255, 0], [-1, 255, 0, 0], [NaN, 255, 0, 0]]) assert.throws(() => testKit({ width: 2, height: 2, data }, { width: 2, height: 2, data: [0, 255, 255, 0] }), /must go from 0 for dark to 255 for light/);
+});
+
+test("more designs than one program has room for, and the first one still works", () => {
+  const small = picture(16, 16, (x) => x > 0.4 && x < 0.6), make = () => design({ place, window, pictures: [{ at: first, image: small }] }), one = make(), file = one.inner.svg();
+  for (let i = 0; i < 2100; i++) make();
+  assert.equal(one.inner.svg(), file);
+  assert.equal(make().inner.svg(), file);
 });
 
 test("it can be used again and again", () => {

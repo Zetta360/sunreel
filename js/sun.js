@@ -13,6 +13,8 @@ const X0 = -0.9659258262890683, X1 = -0.7071067811865476, X2 = -0.25881904510252
 // The same for one moment: how far the Earth has to turn on until the sun is south of Greenwich, in radians, the sine of the
 // sun's height above the equator, and how far away it is.
 const seen = new Float64Array(3);
+// Half of how far the air lifts the light one degree below the horizon. From there it fades out over two degrees.
+const FADE = 0.3233063604405124;
 // What only depends on the place, for the last one: latitude, longitude, sine and cosine of the latitude, how far it is
 // turned, and how much the wobble of the axis adds to that each day.
 const last = new Float64Array(6).fill(NaN);
@@ -53,10 +55,10 @@ const direct = ((days) => {
 
 /// For days without a curve. About as many as could be answered while the program starts are answered one by one. After that
 /// every new year brings as many years as there are by then, from its own onwards. So all 150 are soon there, and there is
-/// never a long wait.
+/// never a long wait. Where a page may not start programs, it goes on one by one for good.
 const look = ((days, o) => {
+  if (alone >= 32 && !program) try { begin(); } catch { alone = -Infinity; }
   if (alone < 32) { alone++; direct(days); return; }
-  if (!program) begin();
   for (let y = Math.floor(o / 14 / YEAR), more = Math.max(done, 1); more && done < YEARS; y = (y + 1) % YEARS) {
     const at = y * YEAR * 14;
     if (curves[at + 12] !== 0) continue;
@@ -110,11 +112,11 @@ export const sunAt = ((at, place) => {
   const flat = Math.sqrt(east * east + north * north), high = angle(up, flat, Math.sqrt(up * up + flat * flat)), azimuth = angle(east, north, flat);
   // The air. The tangent of high + 10.3 / (high + 5.11) comes from up / flat and the small rest, which is quicker.
   const rest = 10.3 / (high + 5.11) * RAD, small = rest + rest * rest * rest / 3;
-  return { height: high > -1 ? high + 0.017 * (flat - up * small) / (up + flat * small) + 0.0000321 : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
+  return { height: high > -1 ? high + 0.017 * (flat - up * small) / (up + flat * small) + 0.0000321 : high > -3 ? high + FADE * (high + 3) : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
 });
 
 export function number(value, name, least, most) {
-  if (typeof value !== "number" || !(value >= least && value <= most)) throw new RangeError(`sunreel: ${name} must be a number from ${least} to ${most}, not ${value}`);
+  if (typeof value !== "number" || !(value >= least && value <= most)) throw new RangeError(`sunreel: ${name} must be a number from ${least} to ${most}, not ${typeof value === "string" ? `the text "${value}"` : value}`);
   return value;
 }
 

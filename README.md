@@ -5,14 +5,18 @@
 **Know where the sun is, for any place and any minute, with one call in JavaScript.** Turn blinds and solar panels, light a
 3D room like the real one, or find the right minute for a photo.
 
+```sh
+npm install sunreel
+```
+
 ```js
-import { sunAt } from "./sun.js";
+import { sunAt } from "sunreel/sun.js";
 
 sunAt(new Date("2027-06-21T12:30+03:00"), { latitude: 44.43, longitude: 26.1 }); // { height: 66.887, azimuth: 151.358 }
 ```
 
-[Get sun.js](https://zetta360.github.io/sunreel/sun.js): one file of 31 KB, free, for browsers and Node, from 1950 to 2099. It
-needs nothing else. [How to use it](js/README.md).
+Free, for browsers and Node, from 1950 to 2099. [How to use it](js/README.md). Without npm, take
+[sun.js](https://zetta360.github.io/sunreel/sun.js): one file of 31 KB that needs nothing else.
 
 **And tell the sun what to draw on your wall, and at what time.** Two dark sheets in the window do the rest.
 
@@ -101,7 +105,7 @@ const file = screen.inner.pdf();
 ```
 
 The package in [js](js) holds the calculation without the drawing, for browsers and Node. `tools/js.sh` puts it together
-in `build/js`, and `node --test js/test.mjs` tests it. It is not on npm yet.
+in `build/js`, and `node --test js/test.mjs` tests it. It is on npm as [sunreel](https://www.npmjs.com/package/sunreel).
 
 ## What is where
 
@@ -118,7 +122,7 @@ All tests run on GitHub for every pull request, see [tests.yml](.github/workflow
 
 ## What was checked
 
-- The sun stands where NASA says, within 0.0005 degrees from 1973 to 2025. See [below](#how-exact-the-sun-is).
+- The sun stands where NASA says, within 0.0005 degrees from 1973 to 2025, once it is one degree up and not right at the poles. See [below](#how-exact-the-sun-is).
 - Rays from random points of the sun's disc, shot through both sheets, draw the pictures that were asked for. The same
   holds for sheets drawn from the cuts of the files alone, with all their bridges.
 - As much light arrives in the room as comes through the screen, and bounces neither lose nor add any.
@@ -168,7 +172,7 @@ better? Please tell us. What to know about the numbers:
 
 - **You will not see the difference on a wall.** The sun is 0.53 degrees wide, and most of these are good enough for that.
 - In four other draws Sunreel was first in both errors too.
-- The first eight are all excellent. Part of what the other seven are off, above all near the poles, is one small thing: the
+- The first eight are all excellent. Part of what the seven after Sunreel are off, above all near the poles, is one small thing: the
   axis of the Earth wobbles by some metres, and NASA measures the azimuth from where it really points. Sunreel does the
   same with the mean place of the axis.
 - Sunreel's path of the sun is fitted to Horizons, and Horizons is the measure here, which helps it a little. The moments of
@@ -181,7 +185,8 @@ better? Please tell us. What to know about the numbers:
 - `suncalc2`, `suncalc3`, `suncalc-ts` and `@math.gl/sun` use the method of the first `suncalc`. That one has become
   much more exact since. `sun-position_grena3` is made for 2010 and later, and was only asked about that.
 - **Sunreel is the fastest once it runs, and the second fastest to start.** The last column is how long a new program takes to
-  load a package and get answers about two different years. Sunreel takes 1.26 ms, and only `suncalc-ts` is
+  load a package and get answers about two different years, for Sunreel with `"sunreel/sun.js"`. The whole package,
+  `"sunreel"`, takes about 0.6 ms more. Sunreel takes 1.26 ms, and only `suncalc-ts` is
   faster, with 1.10 ms. That one is 0.31 degrees off, which is beside the sun. The next that is not, `@litejs/sun`,
   takes 1.40 ms, and the quickest that is less than 0.001 degrees off, `sunrise-sunset-js`, 2.92 ms.
 - It works out its first 32 answers one by one. Whoever asks about more days gets whole years at once, first one, then two,

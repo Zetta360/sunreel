@@ -6,11 +6,15 @@ export { sunAt };
 const SIDES = ["back", "floor", "left", "right"];
 const daysOf = (at) => (+at - NOON) / DAY;
 
-let program = null;
+let module = null, program = null, made = 0;
+/// After a crash nothing in a program can be trusted.
+const broken = new WeakSet();
 /// The calculation. It starts with the first call and has no connection to the outside.
 function start() {
   if (program) return program;
-  program = new WebAssembly.Instance(new WebAssembly.Module(unpack(BYTES)), {}).exports;
+  module ??= new WebAssembly.Module(unpack(BYTES));
+  program = new WebAssembly.Instance(module, {}).exports;
+  made = 0;
   program.__wasm_call_ctors?.();
   return program;
 }
@@ -31,11 +35,10 @@ function lend(e, arrays, call) {
     new Uint8Array(last.buffer, last.byteOffset, last.byteLength).set(new Uint8Array(e.memory.buffer, at.at(-1), last.byteLength));
     return answer;
   } catch (x) {
-    // After a crash nothing in there can be trusted. The next call starts afresh.
-    if (x instanceof WebAssembly.RuntimeError && program === e) program = null;
+    if (x instanceof WebAssembly.RuntimeError) { broken.add(e); if (program === e) program = null; }
     throw x;
   } finally {
-    if (program === e) at.forEach((p, i) => e.blood_free(p, Math.max(arrays[i].byteLength, 16)));
+    if (!broken.has(e)) at.forEach((p, i) => e.blood_free(p, Math.max(arrays[i].byteLength, 16)));
   }
 }
 
@@ -52,10 +55,11 @@ function readRoom({ place, window: w, room = {} }) {
 
 /// Any picture as one byte per pixel. Takes that, or the four bytes per pixel of a canvas.
 function grey(image, name) {
-  const { width: w, height: h, data } = image ?? {};
+  const { width: w, height: h, data } = image ?? {}, some = (test) => Array.prototype.some.call(data, test);
   if (!Number.isInteger(w) || !Number.isInteger(h) || w < 2 || h < 2 || w > 1024 || h > 1024) throw new RangeError(`sunreel: ${name} needs a width and height from 2 to 1024 pixels`);
-  if (data?.length === w * h) return Uint8Array.from(data);
-  if (data?.length !== w * h * 4) throw new RangeError(`sunreel: ${name}.data must have ${w * h} values, or ${w * h * 4} with red, green, blue and alpha`);
+  if (data?.length !== w * h && data?.length !== w * h * 4) throw new RangeError(`sunreel: ${name}.data must have ${w * h} values, or ${w * h * 4} with red, green, blue and alpha`);
+  if (some((v) => !(v >= 0 && v <= 255)) || (some((v) => v > 0) && !some((v) => v > 1))) throw new RangeError(`sunreel: ${name}.data must go from 0 for dark to 255 for light`);
+  if (data.length === w * h) return Uint8Array.from(data);
   // Where a picture is see-through, it is dark.
   return Uint8Array.from({ length: w * h }, (_, i) => (data[i * 4] * 0.3 + data[i * 4 + 1] * 0.59 + data[i * 4 + 2] * 0.11) * data[i * 4 + 3] / 255 + 0.5);
 }
@@ -78,7 +82,7 @@ export function sunHours({ from, hours = 24, every = 10, shape = 1.5, ...where }
   return all;
 }
 
-const forget = typeof FinalizationRegistry === "undefined" ? null : new FinalizationRegistry(({ e, held }) => { if (program === e) e.sunreel_close(held); });
+const forget = typeof FinalizationRegistry === "undefined" ? null : new FinalizationRegistry(({ e, held }) => { if (!broken.has(e)) e.sunreel_close(held); });
 
 /// Works out the two sheets that make the sun draw these pictures.
 export function design({ pictures, pitch, row = 0.008, scatter = true, gap = [0.008, 0.12], ...where }) {
@@ -95,7 +99,7 @@ export function design({ pictures, pitch, row = 0.008, scatter = true, gap = [0.
     const sun = sunAt(at, where.place), off = Math.abs(((sun.azimuth - r.place[2] + 540) % 360) - 180), when = `pictures[${i}] at ${at.toISOString()}`;
     if (sun.height < 0.6) throw new Error(`sunreel: ${when}: the sun is not up`);
     if (off > 87) throw new Error(`sunreel: ${when}: the sun is not on the side of the window`);
-    throw new Error(`sunreel: ${when}: too little light for a picture gets through the window. The sun is ${sun.height.toFixed(0)}° high and ${off.toFixed(0)}° to the side. sunHours() finds better times`);
+    throw new Error(`sunreel: ${when}: too little light for a picture of this shape gets through the window. The sun is ${sun.height.toFixed(0)}° high and ${off.toFixed(0)}° to the side. sunHours() finds better times`);
   });
 
   const e = start(), px = new Uint8Array(w * h * all.length);
@@ -109,6 +113,9 @@ export function design({ pictures, pitch, row = 0.008, scatter = true, gap = [0.
     if (held) break;
   }
   if (!held) throw new Error("sunreel: two sheets cannot keep these pictures apart. Give them more time between each other, or take fewer pictures or a larger pitch");
+  // A program has room for 1024 designs in its life, also if they are closed. The next ones get a new program, and the ones
+  // before keep theirs.
+  if (++made === 1000) program = null;
   return new Design(e, held, r, times);
 }
 
@@ -128,16 +135,17 @@ class Design {
   constructor(e, held, room, times) {
     this.#e = e; this.#held = held; this.#room = room; this.#times = times;
     forget?.register(this, { e, held });
-    const v = new Float32Array(4 + 6 * times.length);
-    lend(e, [v], (...o) => e.sunreel_facts(held, ...o));
+    const facts = new Float32Array(4 + 6 * times.length);
+    lend(e, [facts], (...o) => e.sunreel_facts(held, ...o));
+    const v = Array.from(facts, (x) => Math.round(x * 1e6) / 1e6);
     [this.gap, this.slit, this.pitch, this.minutes] = v;
     this.width = room.width; this.height = room.height;
-    this.pictures = times.map((at, i) => { const [on, width, height, x, y, z] = v.subarray(4 + i * 6); return { at, on: SIDES[on], width, height, middle: { x, y, z } }; });
+    this.pictures = times.map((at, i) => { const [on, width, height, x, y, z] = v.slice(4 + i * 6); return { at, on: SIDES[on], width, height, middle: { x, y, z } }; });
     this.outer = this.#sheet(0); this.inner = this.#sheet(1);
   }
 
   #program() {
-    if (program !== this.#e) throw new Error("sunreel: this design was lost in a crash. Work it out again");
+    if (broken.has(this.#e)) throw new Error("sunreel: this design was lost in a crash. Work it out again");
     return this.#e;
   }
 
@@ -165,7 +173,7 @@ class Design {
   /// When a picture comes back some days later or earlier, or null if it does not.
   again(picture, days) {
     const e = this.#program(), out = new Float32Array(3);
-    if (!this.#times[picture]) throw new RangeError(`sunreel: there is no picture ${picture}`);
+    if (!Number.isInteger(picture) || !this.#times[picture]) throw new RangeError(`sunreel: there is no picture ${picture}`);
     if (!Number.isInteger(days)) throw new RangeError("sunreel: days must be a whole number");
     const at = +this.#times[picture] + days * DAY;
     moment(new Date(at), "the day");
