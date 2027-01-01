@@ -1,8 +1,8 @@
 {
   "name": "sunreel",
   "version": "0.1.0",
-  "description": "Tell the sun what to draw on a wall, and at what time. Works out two slit sheets for a real window, as SVG and DXF.",
-  "keywords": ["sun", "sunlight", "solar-position", "sundial", "window", "facade", "laser-cutting", "svg", "dxf", "wasm"],
+  "description": "Know where the sun is, for any place and any minute, and tell it what to draw on your wall.",
+  "keywords": ["sun", "sunlight", "solar-position", "sun-position", "azimuth", "elevation", "sundial", "window", "facade", "laser-cutting", "svg", "dxf", "wasm"],
   "homepage": "https://zetta360.github.io/sunreel/",
   "repository": { "type": "git", "url": "git+https://github.com/Zetta360/sunreel.git", "directory": "js" },
   "bugs": "https://github.com/Zetta360/sunreel/issues",

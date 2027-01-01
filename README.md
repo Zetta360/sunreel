@@ -5,14 +5,18 @@
 **Know where the sun is, for any place and any minute, with one call in JavaScript.** Turn blinds and solar panels, light a
 3D room like the real one, or find the right minute for a photo.
 
+```sh
+npm install sunreel
+```
+
 ```js
-import { sunAt } from "./sun.js";
+import { sunAt } from "sunreel/sun.js";
 
 sunAt(new Date("2027-06-21T12:30+03:00"), { latitude: 44.43, longitude: 26.1 }); // { height: 66.887, azimuth: 151.358 }
 ```
 
-[Get sun.js](https://zetta360.github.io/sunreel/sun.js): one file of 31 KB, free, for browsers and Node, from 1950 to 2099. It
-needs nothing else. [How to use it](js/README.md).
+Free, for browsers and Node, from 1950 to 2099. [How to use it](js/README.md). Without npm, take
+[sun.js](https://zetta360.github.io/sunreel/sun.js): one file of 31 KB that needs nothing else.
 
 **And tell the sun what to draw on your wall, and at what time.** Two dark sheets in the window do the rest.
 
@@ -101,7 +105,7 @@ const file = screen.inner.pdf();
 ```
 
 The package in [js](js) holds the calculation without the drawing, for browsers and Node. `tools/js.sh` puts it together
-in `build/js`, and `node --test js/test.mjs` tests it. It is not on npm yet.
+in `build/js`, and `node --test js/test.mjs` tests it. It is on npm as [sunreel](https://www.npmjs.com/package/sunreel).
 
 ## What is where
 

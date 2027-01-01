@@ -3,8 +3,12 @@
 **Know where the sun is, for any place and any minute, with one call.** Turn blinds and solar panels, light a 3D room like the
 real one, or find the right minute for a photo.
 
+```sh
+npm install sunreel
+```
+
 ```js
-import { sunAt } from "./sun.js";
+import { sunAt } from "sunreel/sun.js";
 
 sunAt(new Date("2027-06-21T12:30+03:00"), { latitude: 44.43, longitude: 26.1 }); // { height: 66.887, azimuth: 151.358 }
 ```
@@ -12,8 +16,8 @@ sunAt(new Date("2027-06-21T12:30+03:00"), { latitude: 44.43, longitude: 26.1 });
 `height` is in degrees above the horizon, with the bending of light in the air, and `azimuth` in degrees from north over east. Dates
 from 1950 to 2099 work.
 
-For this alone you need one file: [sun.js](https://zetta360.github.io/sunreel/sun.js), 31 KB. Save it next to your own code. In Node,
-your code has to be a module, for example with a name that ends in `.mjs`.
+Without npm, save [sun.js](https://zetta360.github.io/sunreel/sun.js) next to your own code and import `"./sun.js"`. It is one file
+of 31 KB and needs nothing else. In Node, your code has to be a module, for example with a name that ends in `.mjs`.
 
 **And tell the sun what to draw on a wall, and at what time.**
 
@@ -22,9 +26,6 @@ other in the window, they let the sunlight through so that it draws your picture
 no power. [See it in the browser](https://zetta360.github.io/sunreel/).
 
 **This is a simulation.** Nobody has built a full-size window from these files yet. Try the test kit first.
-
-The whole package is not on npm yet. Until then, build it from the [source](https://github.com/Zetta360/sunreel) with `tools/js.sh` and
-install the folder `build/js`.
 
 It runs in browsers and in Node 20 or newer, and needs no other package.
 
