@@ -2,8 +2,9 @@
 // way it offers. Is one missing, or could one do better? Please send it: CONTRIBUTING.md.
 //
 // Each gives [azimuth from north over east, height, whether air bends the light], in degrees. Air is left out where a
-// package allows it, because there are several formulas for it and none is right on every day. The Earth does not turn as
-// evenly as a clock. Who can be told how far it is off is told NASA's own value: `late`, UT1 - UTC in seconds.
+// package allows it, because there are several formulas for it and none is right on every day. Only Sunreel keeps it, as most
+// will use it. The Earth does not turn as evenly as a clock. Who can be told how far it is off is told NASA's own value:
+// `late`, UT1 - UTC in seconds.
 import { createRequire } from "node:module";
 
 const RAD = Math.PI / 180, DAY = 864e5, NASA_AIR = { pressure: 1010, temperature: 10 };

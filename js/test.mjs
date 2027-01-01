@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { design, sunAt, sunHours, sunOn, sunTimes, sunVector, sunWhen, testKit } from "../build/js/index.js";
+import { design, sunAt, sunHours, sunOn, sunReaches, sunTimes, sunVector, sunWhen, testKit } from "../build/js/index.js";
 
 const place = { latitude: 44.43, longitude: 26.1 }, window = { width: 1.4, height: 1.3, facing: 225 };
 const picture = (width, height, on) => ({ width, height, data: Uint8Array.from({ length: width * height }, (_, i) => (on((i % width) / width, Math.floor(i / width) / height) ? 255 : 0)) });
@@ -244,6 +244,91 @@ test("the sun is found at a height and in a direction", () => {
   assert.throws(() => sunWhen({ from }, place), /either a height or an azimuth/);
   assert.throws(() => sunWhen({ from, height: 1, azimuth: 1 }, place), /either a height or an azimuth/);
   assert.throws(() => sunWhen({ from, height: 1, hours: 9000 }, place), /hours must be a number from 0 to 8784/);
+});
+
+test("the sun reaches an open spot from horizon to horizon, and a window only from the front", () => {
+  const from = new Date("2027-06-21T00:00+03:00"), open = sunReaches({ from }, place), up = sunWhen({ from, height: 0 }, place);
+  assert.equal(open.times.length, 1);
+  assert.ok(Math.abs(open.times[0].from - up[0].at) < 2 && Math.abs(open.times[0].to - up[1].at) < 2);
+  assert.ok(Math.abs(open.hours - (up[1].at - up[0].at) / 3600000) < 1e-5);
+  // A window to the south has sun from due east to due west, and one to the north in the morning and in the evening.
+  const east = sunWhen({ from, azimuth: 90 }, place)[0].at, west = sunWhen({ from, azimuth: 270 }, place)[0].at, south = sunReaches({ from, facing: 180 }, place), north = sunReaches({ from, facing: 0 }, place);
+  assert.ok(south.times.length === 1 && Math.abs(south.times[0].from - east) < 2 && Math.abs(south.times[0].to - west) < 2);
+  assert.equal(north.times.length, 2);
+  assert.ok(Math.abs(south.hours + north.hours - open.hours) < 1e-5);
+  // Lying flat it gets what the open spot gets.
+  assert.ok(Math.abs(sunReaches({ from, facing: 40, tilt: 0 }, place).hours - open.hours) < 1e-5);
+  // A skyline of one point is the same all around.
+  const ten = sunWhen({ from, height: 10 }, place), over = sunReaches({ from, skyline: [{ azimuth: 200, height: 10 }] }, place);
+  assert.ok(over.times.length === 1 && Math.abs(over.times[0].from - ten[0].at) < 2 && Math.abs(over.times[0].to - ten[1].at) < 2);
+  // Near the poles it stays, and at night there is none.
+  assert.deepEqual(sunReaches({ from, hours: 48 }, { latitude: 80, longitude: 0 }), { hours: 48, times: [{ from, to: new Date(+from + 48 * 3600000) }] });
+  assert.deepEqual(sunReaches({ from, hours: 2 }, place), { hours: 0, times: [] });
+  assert.deepEqual(sunReaches({ from: first, hours: 0 }, place), { hours: 0, times: [] });
+});
+
+test("houses and a skyline stand in front of the sun, as rays say that were shot without this program", () => {
+  // Every ten seconds a ray from the spot to the sun, and does it meet a wall below its top? In 3D, and not with angles as the program does.
+  let seed = 17; const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647, rad = Math.PI / 180;
+  const meets = ([x, y, z], { corners, height }) => corners.some((p, i) => {
+    const q = corners[(i + 1) % corners.length], wide = q.east - p.east, far = q.north - p.north, det = wide * y - far * x, along = (wide * p.north - far * p.east) / det, at = (x * p.north - y * p.east) / det;
+    return along > 0 && at >= 0 && at <= 1 && along * z < height;
+  });
+  let count = 0;
+  for (let i = 0; i < 60; i++) {
+    const p = { latitude: random() * 170 - 85, longitude: random() * 360 - 180 }, from = new Date(Date.UTC(1950, 0, 1) + Math.floor(random() * 149 * 365 * 1440) * 60000), facing = random() < 0.5 ? random() * 360 : undefined;
+    const houses = Array.from({ length: 1 + Math.floor(random() * 6) }, () => {
+      const x = random() * 80 - 40, y = random() * 80 - 40, wide = 3 + random() * 12, deep = 3 + random() * 12, turn = random() * 6.28, s = Math.sin(turn), c = Math.cos(turn);
+      return { height: random() * 25 - 2, corners: [[0, 0], [wide, 0], [wide, deep], [0, deep]].map(([a, b]) => ({ east: x + a * c - b * s, north: y + a * s + b * c })) };
+    });
+    // A hill from north-east to south-east, with its top in the east.
+    const skyline = i % 2 ? [{ azimuth: 135, height: 0 }, { azimuth: 45, height: 0 }, { azimuth: 90, height: 20 }] : undefined;
+    const lit = (t) => {
+      const { height, azimuth } = sunAt(new Date(t), p), h = height * rad, a = azimuth * rad, ray = [Math.cos(h) * Math.sin(a), Math.cos(h) * Math.cos(a), Math.sin(h)];
+      return height > 0 && (facing === undefined || Math.cos((azimuth - facing) * rad) > 0) && !(skyline && height < 20 - Math.abs(azimuth - 90) * 20 / 45) && !houses.some((house) => meets(ray, house));
+    };
+    const { hours, times } = sunReaches({ from, facing, houses, skyline }, p);
+    let sum = 0;
+    for (let t = +from + 5000; t < +from + 864e5; t += 10000) {
+      const on = lit(t); sum += on ? 1 / 360 : 0;
+      // The same, unless a start or an end is right there.
+      if (on !== times.some((x) => t >= x.from && t < x.to)) { assert.ok(times.some((x) => Math.abs(t - x.from) < 60000 || Math.abs(t - x.to) < 60000) || !lit(t - 60000) === on || !lit(t + 60000) === on, `${from.toISOString()} ${JSON.stringify(p)} at ${new Date(t).toISOString()}`); count++; }
+    }
+    assert.ok(Math.abs(sum - hours) < 0.03, `${from.toISOString()} ${JSON.stringify(p)}: ${hours} hours, not ${sum}`);
+  }
+  assert.ok(count < 15, `${count} rays were not where they should be`);
+});
+
+test("the spot can be on a wall, and what is lower or wrong is told", () => {
+  const from = new Date("2027-06-21T00:00+03:00"), box = (x0, y0, x1, y1) => [{ east: x0, north: y0 }, { east: x1, north: y0 }, { east: x1, north: y1 }, { east: x0, north: y1 }], free = sunReaches({ from, facing: 180 }, place);
+  // The house behind the window, with the window right on its wall, changes nothing. Nor does a house that is lower.
+  assert.deepEqual(sunReaches({ from, facing: 180, houses: [{ height: 9, corners: box(-5, 0, 5, 10) }] }, place), free);
+  assert.deepEqual(sunReaches({ from, facing: 180, houses: [{ height: -3, corners: box(-5, -20, 5, -10) }] }, place), free);
+  // Outlines from maps often end with their first corner again, and go around one way or the other.
+  const day = new Date("2027-02-14T00:00+02:00"), house = box(-12, -27, 4, -15), shade = (corners) => sunReaches({ from: day, facing: 180, houses: [{ height: 9, corners }] }, place);
+  assert.equal(shade(house).times.length, 2);
+  assert.deepEqual(shade([...house, house[0]]), shade(house));
+  assert.deepEqual(shade([...house].reverse()), shade(house));
+  // Points of a skyline that are all in one direction count for all.
+  const hill = (...skyline) => sunReaches({ from: day, skyline }, place);
+  assert.deepEqual(hill({ azimuth: 90, height: 5 }, { azimuth: 90, height: 5 }), hill({ azimuth: 90, height: 5 }));
+  // A wall of 10 m that runs from east to west, 10 m to the south, and 2 km long: in winter the sun does not get over it, in summer it does.
+  const wall = [{ height: 10, corners: [{ east: -1000, north: -10 }, { east: 1000, north: -10 }] }], winter = new Date("2027-12-21T00:00+02:00");
+  assert.equal(sunReaches({ from: winter, facing: 180, houses: wall }, place).hours, 0);
+  assert.ok(sunReaches({ from, facing: 180, houses: wall }, place).hours > 5);
+  // A whole year, and not past the end of what is known.
+  const year = sunReaches({ from: new Date("2027-01-01T00:00+02:00"), hours: 8760, facing: 180 }, place);
+  assert.ok(year.times.length === 365 && year.hours > 3600 && year.hours < 3700);
+  assert.ok(sunReaches({ from: new Date("2099-12-31T00:00Z"), hours: 48 }, place).times.every(({ to }) => to < new Date("2100-01-01T00:00Z")));
+  const wrong = (options, message) => assert.throws(() => sunReaches({ from, ...options }, place), message);
+  wrong({ tilt: 30 }, /facing must be a number/);
+  wrong({ facing: 400 }, /facing must be a number from 0 to 360/);
+  wrong({ hours: 9000 }, /hours must be a number from 0 to 8784/);
+  wrong({ skyline: { azimuth: 1, height: 1 } }, /skyline must be a list/);
+  wrong({ skyline: [{ azimuth: 1 }] }, /skyline\[0\]\.height must be a number/);
+  wrong({ houses: [{ height: 3 }] }, /houses\[0\]\.corners must be a list of two or more/);
+  wrong({ houses: [{ height: 3, corners: [{ east: 1, north: 2 }, { east: 1 }] }] }, /houses\[0\]\.corners\[1\]\.north must be a number/);
+  assert.throws(() => sunReaches(undefined, place), /from must be a valid Date/);
 });
 
 test("the air can be left out", () => {

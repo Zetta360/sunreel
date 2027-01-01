@@ -14,7 +14,7 @@ review. It can take a while, and some things will be declined. If they are, you 
 - **Real sheets.** The sheets are taken as infinitely thin, and light does not bend at the slits. Material thickness and
   the width of a laser cut are missing too.
 - **Other computers.** The scripts only know Macs with an Apple chip. Blood exists for Linux and Windows as well.
-- **Other browsers.** Firefox, real phones and slower graphics chips have not been tried.
+- **Other devices.** Real phones and slower graphics chips have not been tried.
 
 ## How to go about it
 
@@ -38,7 +38,7 @@ python3 -m http.server --bind 127.0.0.1 --directory build
 
 Open http://127.0.0.1:8000/web/, and copy the files again after every change. Look at it in a wide window and in one as
 narrow as a phone, and with `?backend=webgl2` in the address too. On a Mac with Chrome and Node 22 or newer,
-`node tools/page-test.mjs` does a part of that for you.
+`node tools/page-test.mjs` does a part of that for you, and with `--firefox` in Firefox too.
 
 ## Changing the calculation or the room
 
@@ -84,6 +84,7 @@ Only for those who may publish. Set the new version in `js/package.json`, say in
 1. `tools/js.sh` puts the package together, and `node --test js/test.mjs` tests it.
 2. `cd build/js && npm pack --dry-run` shows what goes out: 12 files, with `wasm.js` and `licences.txt`.
 3. `npm publish`, in that same folder. In `js` itself npm refuses, because that folder is not finished.
+4. `gh release create v0.3.0 --title 0.3.0`, with the right number and what `CHANGELOG.md` says about it.
 
 ## What a change should keep
 

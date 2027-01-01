@@ -1,0 +1,156 @@
+{
+ "events": 960,
+ "places": 60,
+ "seed": 2027,
+ "node": "v26.8.1",
+ "computer": "Apple M3 Pro",
+ "rows": [
+  {
+   "name": "sunreel",
+   "version": "",
+   "mean": 0.01,
+   "worst": 0.068,
+   "speed": 231000
+  },
+  {
+   "name": "js-ephemeris-lite",
+   "version": "1.5.0",
+   "mean": 0.022,
+   "worst": 0.122,
+   "speed": 8270
+  },
+  {
+   "name": "swisseph-wasm",
+   "version": "1.1.0",
+   "mean": 0.25,
+   "worst": 0.807,
+   "speed": 746
+  },
+  {
+   "name": "@astrologer/ephemera",
+   "version": "1.4.0",
+   "mean": 0.251,
+   "worst": 0.809,
+   "speed": 23000
+  },
+  {
+   "name": "@openwaters/almanac",
+   "version": "0.16.1",
+   "mean": 0.253,
+   "worst": 0.783,
+   "speed": 9180
+  },
+  {
+   "name": "open-ephemeris",
+   "version": "0.2.0",
+   "mean": 0.253,
+   "worst": 0.786,
+   "speed": 8220
+  },
+  {
+   "name": "astronomy-engine",
+   "version": "2.1.19",
+   "mean": 0.254,
+   "worst": 0.781,
+   "speed": 20000
+  },
+  {
+   "name": "@ricemath/solar",
+   "version": "0.1.2",
+   "mean": 0.763,
+   "worst": 2.061,
+   "speed": 72200
+  },
+  {
+   "name": "@observerly/astrometry",
+   "version": "0.79.0",
+   "mean": 0.775,
+   "worst": 2.113,
+   "speed": 990
+  },
+  {
+   "name": "solar-spa",
+   "version": "3.0.0",
+   "mean": 0.786,
+   "worst": 2.101,
+   "speed": 56100
+  },
+  {
+   "name": "nrel-spa",
+   "version": "2.2.0",
+   "mean": 0.786,
+   "worst": 2.101,
+   "speed": 30300
+  },
+  {
+   "name": "sunrise-sunset-js",
+   "version": "4.0.0",
+   "mean": 0.799,
+   "worst": 2.233,
+   "speed": 53200
+  },
+  {
+   "name": "astronomy-bundle",
+   "version": "7.7.7",
+   "mean": 0.851,
+   "worst": 2.777,
+   "speed": 4370
+  },
+  {
+   "name": "@astronomy-bundle/sun",
+   "version": "9.38.0",
+   "mean": 1.064,
+   "worst": 4.115,
+   "speed": 2090
+  },
+  {
+   "name": "suncalc",
+   "version": "2.1.4",
+   "mean": 1.11,
+   "worst": 5.615,
+   "speed": 161000
+  },
+  {
+   "name": "@ifc-lite/solar",
+   "version": "1.15.7",
+   "mean": 1.192,
+   "worst": 5.173,
+   "speed": 71500
+  },
+  {
+   "name": "@litejs/sun",
+   "version": "26.8.0",
+   "mean": 1.218,
+   "worst": 5.585,
+   "speed": 144000
+  },
+  {
+   "name": "@tubular/astronomy",
+   "version": "3.5.6",
+   "mean": 29.796,
+   "worst": 32.763,
+   "speed": 1860
+  },
+  {
+   "name": "suncalc2",
+   "version": "1.8.1",
+   "mean": 78.276,
+   "worst": 196.362,
+   "speed": 1100000
+  },
+  {
+   "name": "suncalc3",
+   "version": "2.0.5",
+   "mean": 78.276,
+   "worst": 196.362,
+   "speed": 484000
+  },
+  {
+   "name": "suncalc-ts",
+   "version": "3.1.2",
+   "mean": 78.276,
+   "worst": 196.362,
+   "speed": 1090000
+  }
+ ]
+}

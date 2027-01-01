@@ -1,5 +1,18 @@
 # What changed
 
+## 0.3.0
+
+New:
+
+- `sunReaches({ from, hours, facing, tilt, houses, skyline }, place)`: from when to when the sun reaches a window, a garden or a solar
+  panel, past the houses, trees and hills around it, for a day or a whole year.
+
+Better:
+
+- `sunTimes` is almost twice as fast. Its times are the same, to the last or last but one millisecond.
+
+Nothing that worked in 0.2.0 works differently.
+
 ## 0.2.0
 
 New, from one import, `"sunreel"`, or on their own from `"sunreel/times.js"`:

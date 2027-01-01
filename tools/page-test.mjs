@@ -149,6 +149,10 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
       const sun = await run(`import(new URL(document.querySelector("a[download]").href)).then(({ sunAt }) => sunAt(new Date("2027-06-21T09:30Z"), { latitude: 44.43, longitude: 26.1 }))`);
       assert.ok(Math.abs(sun.height - 66.887409) < 0.001 && Math.abs(sun.azimuth - 151.358237) < 0.001, `sun.js is off: ${JSON.stringify(sun)}`);
 
+      // So does the file beside it: on the longest day a window to the south has 8.5 hours of sun.
+      const hours = await run(`import(new URL("times.js", location.href)).then(({ sunReaches }) => sunReaches({ from: new Date("2027-06-20T21:00Z"), facing: 180 }, { latitude: 44.43, longitude: 26.1 }).hours)`);
+      assert.ok(Math.abs(hours - 8.502) < 0.01, `times.js is off: ${hours}`);
+
       // Every button that gives a file gives one of its kind.
       const files = await run(`(async () => {
         const got = [], make = URL.createObjectURL, all = [];

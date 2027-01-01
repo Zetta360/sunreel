@@ -1,9 +1,9 @@
 {
   "name": "sunreel",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Know where the sun is, for any place and any minute, and tell it what to draw on your wall.",
-  "keywords": ["sun", "sunlight", "solar-position", "sun-position", "sunrise", "sunset", "twilight", "golden-hour", "azimuth", "elevation", "sundial", "window", "facade", "laser-cutting", "svg", "dxf", "wasm"],
+  "keywords": ["sun", "sunlight", "solar-position", "sun-position", "sunrise", "sunset", "twilight", "golden-hour", "azimuth", "elevation", "sundial", "window", "facade", "shading", "shadow", "sun-hours", "laser-cutting", "svg", "dxf", "wasm"],
   "homepage": "https://zetta360.github.io/sunreel/",
   "repository": { "type": "git", "url": "git+https://github.com/Zetta360/sunreel.git", "directory": "js" },
   "bugs": "https://github.com/Zetta360/sunreel/issues",

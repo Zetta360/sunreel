@@ -108,7 +108,7 @@ function around(skyline, houses) {
     top = Math.max(top, h);
     if (points.length === 1) return add(0, 360, () => h);
     const [b, k] = points[(i + 1) % points.length], wide = i + 1 < points.length ? b - a : b + 360 - a;
-    if (wide > 0) add(a, b, (azimuth) => h + (k - h) * ((azimuth - a + 360) % 360) / wide);
+    if (wide > 0) add(wide < 360 ? a : 0, wide < 360 ? b : 360, (azimuth) => h + (k - h) * ((azimuth - a + 360) % 360) / wide);
   });
   houses.forEach((house, i) => {
     const up = number(house?.height, `houses[${i}].height`, -10000, 10000);
@@ -116,8 +116,9 @@ function around(skyline, houses) {
     const corners = Array.from(house.corners, (c, k) => ["east", "north"].map((way) => number(c?.[way], `houses[${i}].corners[${k}].${way}`, -100000, 100000)));
     if (up > 0) corners.forEach(([x, y], k) => {
       const [u, v] = corners[(k + 1) % corners.length], turn = x * v - y * u, wide = u - x, far = v - y, length = Math.hypot(wide, far);
-      // How near the wall comes. One that runs right through the spot, or ends there, is the one the spot is on.
-      if (Math.abs(turn) < 0.001 * length) return;
+      // A wall that runs right through the spot, or ends there, is the one the spot is on. One without length is none.
+      if (Math.abs(turn) <= 0.001 * length) return;
+      // How near the wall comes, for how high it gets at most.
       const along = Math.min(Math.max(-(x * wide + y * far) / length ** 2, 0), 1), a = (Math.atan2(x, y) / RAD + 360) % 360, b = (Math.atan2(u, v) / RAD + 360) % 360;
       top = Math.max(top, Math.atan(up / Math.hypot(x + along * wide, y + along * far)) / RAD);
       const high = (azimuth) => Math.atan(up * Math.abs(Math.sin(azimuth * RAD) * far - Math.cos(azimuth * RAD) * wide) / Math.abs(turn)) / RAD;
@@ -145,8 +146,9 @@ export function sunReaches({ from, hours = 24, facing, tilt, skyline = [], house
     return on;
   };
   const times = [];
-  let a = +from, start = look(a) ? a : null, sum = 0;
-  const stop = (time) => { times.push({ from: new Date(Math.round(start)), to: new Date(Math.round(time)) }); sum += time - start; start = null; };
+  let a = +from, start = a, sum = 0;
+  look(a);
+  const stop = (time) => { const x = { from: new Date(Math.round(start)), to: new Date(Math.round(time)) }; times.push(x); sum += x.to - x.from; };
   while (a < end) {
     const b = Math.min(a + sure, end), was = on;
     if (look(b) !== was) {
