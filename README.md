@@ -226,4 +226,5 @@ says where help counts most and how to start. The page can be changed without Bl
 
 [MIT](LICENSE). The finished page contains parts of Blood and Fletch, which are MIT as well. Their notices are in
 [licences](licences), and `tools/web.sh` puts them next to the page as `licences.txt`. The letters are a reduced copy of
-IBM Plex Mono under the SIL Open Font License, made with `tools/font.py`.
+IBM Plex Mono under the SIL Open Font License, made with `tools/font.py`. The sign of [indie.md](https://indie.md/), who sponsor
+Sunreel, is redrawn from [their repository](https://github.com/indie-tm/indie.md), which is MIT.

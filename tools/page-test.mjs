@@ -72,6 +72,7 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
       assert.ok(result.times.length > 0, "the sun draws nothing");
       // Where scroll bars always show, they lie over the edge of the pictures that go from side to side.
       assert.ok(await run("document.documentElement.scrollWidth") <= width, "the page is wider than the window");
+      assert.equal(await run(`[...document.querySelectorAll("nav .sponsor, footer .sponsor")].filter((a) => a.href === "https://indie.md/" && a.checkVisibility() && a.querySelector("use").getBoundingClientRect().width > 15).length`), 2, "the badge of the sponsor is not at the top and at the bottom");
 
       // The room is there: its part of the screen is neither empty nor all of one colour.
       const keep = (png, what) => { if (pictures) { mkdirSync(pictures, { recursive: true }); writeFileSync(join(pictures, `${name}${what}.png`), Buffer.from(png, "base64")); } };
