@@ -1,7 +1,8 @@
-import { DAY, NOON, latLon, moment, number, sunAt, unpack } from "./sun.js";
+import { DAY, END, NOON, latLon, moment, number, sunAt, unpack } from "./sun.js";
 import { BYTES } from "./wasm.js";
 
 export { sunAt };
+export * from "./times.js";
 
 const SIDES = ["back", "floor", "left", "right"];
 const daysOf = (at) => (+at - NOON) / DAY;
@@ -43,7 +44,8 @@ function lend(e, arrays, call) {
 }
 
 /// The window and the room as the program wants them. Rooms are as large as they need to be if nothing else is said.
-function readRoom({ place, window: w, room = {} }) {
+function readRoom({ place, window: w, room }) {
+  room ??= {};
   const width = number(w?.width, "window.width", 0.3, 10), height = number(w?.height, "window.height", 0.3, 6), sill = number(w?.sill ?? 0.9, "window.sill", 0, 5);
   const facing = number(w?.facing, "window.facing", 0, 360);
   const depth = number(room.depth ?? 4, "room.depth", 1, 12);
@@ -71,11 +73,11 @@ function bestAt(r, at, shape) {
 }
 
 /// Looks through a day: when can the sun draw a picture of this shape in this room, where, and how large?
-export function sunHours({ from, hours = 24, every = 10, shape = 1.5, ...where }) {
+export function sunHours({ from, hours = 24, every = 10, shape = 1.5, ...where } = {}) {
   const r = readRoom(where);
   moment(from, "from"); number(hours, "hours", 0, 48); number(every, "every", 1, 240); number(shape, "shape", 0.1, 10);
   const all = [];
-  for (let m = 0; m < hours * 60; m += every) {
+  for (let m = 0; m < hours * 60 && +from + m * 60000 < END; m += every) {
     const at = new Date(+from + m * 60000), best = bestAt(r, at, shape);
     if (best) all.push({ at, ...best });
   }
@@ -85,7 +87,7 @@ export function sunHours({ from, hours = 24, every = 10, shape = 1.5, ...where }
 const forget = typeof FinalizationRegistry === "undefined" ? null : new FinalizationRegistry(({ e, held }) => { if (!broken.has(e)) e.sunreel_close(held); });
 
 /// Works out the two sheets that make the sun draw these pictures.
-export function design({ pictures, pitch, row = 0.008, scatter = true, gap = [0.008, 0.12], ...where }) {
+export function design({ pictures, pitch, row = 0.008, scatter = true, gap = [0.008, 0.12], ...where } = {}) {
   const r = readRoom(where);
   if (!Array.isArray(pictures) || !pictures.length || pictures.length > 60) throw new RangeError("sunreel: pictures must be a list of 1 to 60");
   const times = pictures.map((p, i) => new Date(+moment(p?.at, `pictures[${i}].at`)));
@@ -99,6 +101,7 @@ export function design({ pictures, pitch, row = 0.008, scatter = true, gap = [0.
     const sun = sunAt(at, where.place), off = Math.abs(((sun.azimuth - r.place[2] + 540) % 360) - 180), when = `pictures[${i}] at ${at.toISOString()}`;
     if (sun.height < 0.6) throw new Error(`sunreel: ${when}: the sun is not up`);
     if (off > 87) throw new Error(`sunreel: ${when}: the sun is not on the side of the window`);
+    if (bestAt(r, at, 1.5)) throw new Error(`sunreel: ${when}: a picture of ${w} x ${h} pixels is too ${w > h ? "wide" : "high"} for the light that gets through the window`);
     throw new Error(`sunreel: ${when}: too little light for a picture of this shape gets through the window. The sun is ${sun.height.toFixed(0)}° high and ${off.toFixed(0)}° to the side. sunHours() finds better times`);
   });
 

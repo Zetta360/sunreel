@@ -22,6 +22,9 @@ Free, for browsers and Node, from 1950 to 2099. [How to use it](js/README.md). W
 
 **[Open it in the browser ↗](https://zetta360.github.io/sunreel/)** or [watch the film](https://zetta360.github.io/sunreel/film.mp4), 51 seconds with sound.
 
+It also knows [sunrise and the golden hour, how the sun meets a window or a solar panel, and when it stands right at the end of your
+street](js/README.md#what-you-can-do-with-it).
+
 Its sun is **the most exact of 25 packages, and the fastest once it runs**, measured against NASA's data. [See the benchmark](#the-most-exact-of-25).
 
 You write a word, draw a small film, or choose a clock. Sunreel works out two sheets with narrow slits for your window.

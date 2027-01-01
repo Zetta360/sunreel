@@ -32,9 +32,64 @@ export interface Picture { width: number; height: number; data: ArrayLike<number
 
 /**
  * Where the sun stands: degrees above the horizon, and degrees from north over east. The air bends the light of a low sun up, and
- * that is in the height. From one to three degrees below the horizon it fades out, and further down it is left out.
+ * that is in the height. From one to three degrees below the horizon it fades out, and further down it is left out. With
+ * `{ air: false }` the height is the one without any air.
  */
-export function sunAt(at: Date, place: Place): { height: number; azimuth: number };
+export function sunAt(at: Date, place: Place, how?: { air?: boolean }): Sun;
+
+/** Where the sun stands, in degrees: above the horizon, and from north over east. */
+export interface Sun { height: number; azimuth: number }
+
+/** The times of one day. A time is null if that does not happen on the day, as near the poles. */
+export interface SunTimes {
+  /** The sun comes up through 18 degrees below the horizon. Before that the night is as dark as it gets. */
+  nightEnds: Date | null;
+  /** The sun comes up through 6 degrees below the horizon. From now on there is light enough outside. */
+  dawn: Date | null;
+  /** Sunrise, as in almanacs: the upper edge of the sun is on a flat horizon, and the air lifts it by 34 minutes of arc. */
+  rise: Date | null;
+  /** The sun comes up through 6 degrees. The warm, low light since sunrise ends. */
+  goldEnds: Date | null;
+  /** The sun is in the south, or in the north on the other half of the Earth: the middle of the day. */
+  noon: Date;
+  goldStarts: Date | null;
+  /** Sunset. */
+  set: Date | null;
+  dusk: Date | null;
+  nightStarts: Date | null;
+  /** How high the sun is at noon, in degrees. */
+  highest: number;
+  /** Hours from sunrise to sunset. 24 if the sun does not set on this day, 0 if it does not rise. */
+  daylight: number;
+}
+
+/**
+ * Sunrise, sunset and what is between and around them. The day is the one of the place, from the middle of one night to the
+ * middle of the next, around the moment you give. So give one from around its midday, and time zones do not matter.
+ */
+export function sunTimes(day: Date, place: Place): SunTimes;
+
+/**
+ * When is the sun at this height, or in this direction? All moments from `from` on, for so many hours: 24 if left out, and up
+ * to 8784, a year. The height counts the air, as in `sunAt`.
+ */
+export function sunWhen(options: { from: Date; hours?: number } & ({ height: number; azimuth?: undefined } | { azimuth: number; height?: undefined }), place: Place): (Sun & { at: Date })[];
+
+/**
+ * How the sun meets a flat surface. `facing` is where the surface looks, in degrees from north over east, and `tilt` how far it is
+ * turned up from lying flat: 0 is a floor, 90 a wall or window, which it is if left out.
+ */
+export function sunOn(sun: Sun, surface: { facing: number; tilt?: number }): {
+  /** Degrees between the light and the line straight out of the surface: 0 hits it head on, 90 and more not at all. */
+  angle: number;
+  /** How much light the surface catches, compared with one that looks right at the sun: 1 to 0. 0 if the sun is down. */
+  share: number;
+  /** For blinds and roofs over windows: how steeply the light comes down as seen from the side, in degrees. Null from behind. */
+  steep: number | null;
+};
+
+/** The direction towards the sun, one long: x to the east, y up and z to the south, as most 3D programs have it. */
+export function sunVector(sun: Sun): { x: number; y: number; z: number };
 
 export interface SunHour {
   at: Date;

@@ -3,10 +3,10 @@
 // The first answers are worked out right here, as in packages/sunreel/sun.blood, where the steps are explained. It takes
 // less time than to unpack and start a program. Whoever asks for more gets that program: examples/sun, which works out whole
 // years at once. test.mjs compares both with the full calculation in Blood. What the first answer needs is kept short,
-// because most of its time goes into reading this file. The other exports are for index.js.
+// because most of its time goes into reading this file. The other exports are for index.js and times.js.
 
-export const DAY = 86400000, NOON = Date.UTC(2000, 0, 1, 12);
-const OLDEST = Date.UTC(1950, 0, 1), NEWEST = Date.UTC(2100, 0, 1), RAD = Math.PI / 180;
+export const DAY = 86400000, NOON = Date.UTC(2000, 0, 1, 12), OLDEST = Date.UTC(1950, 0, 1), END = Date.UTC(2100, 0, 1);
+const RAD = Math.PI / 180;
 // The sun seen from the middle of the Earth, 14 numbers for each eight days, see `sun_curves` in sun.blood. 0.8 MB for all.
 const CURVE = 8, YEAR = 46, YEARS = 149, FIRST = -18264, curves = new Float64Array(YEARS * YEAR * 14);
 const X0 = -0.9659258262890683, X1 = -0.7071067811865476, X2 = -0.25881904510252074;
@@ -92,14 +92,16 @@ function follow(days, o) {
   seen[2] = c[o + 12];
 }
 
-/// Where the sun stands: degrees above the horizon, and degrees from north over east.
-export const sunAt = ((at, place) => {
-  const time = at instanceof Date ? at.getTime() : NaN, latitude = place?.latitude, longitude = place?.longitude;
-  // All at once, because this is often called. What exactly is wrong is only looked up if something is.
-  if (!(time >= OLDEST && time < NEWEST && typeof latitude === "number" && typeof longitude === "number" && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) { latLon(place); moment(at, "at"); }
+/// Where the sun stands: degrees above the horizon, and degrees from north over east. `{ air: false }` leaves out the air.
+export const sunAt = ((at, place, how) => {
+  let time = at instanceof Date ? at.getTime() : NaN;
+  const latitude = place?.latitude, longitude = place?.longitude;
+  // What exactly is wrong is only looked up if something is, because this is often called. The last place has been checked.
+  if (!(time >= OLDEST && time < END)) { latLon(place); time = moment(at, "at").getTime(); }
   const days = (time - NOON) / DAY, o = Math.floor((days - FIRST) / CURVE) * 14;
   let sin = last[2], cos = last[3];
   if (latitude !== last[0] || longitude !== last[1]) {
+    if (!(typeof latitude === "number" && typeof longitude === "number" && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180)) latLon(place);
     const u = longitude / 360, a = cosine(u - 0.25), b = cosine(u);
     last[0] = latitude; last[1] = longitude; last[2] = sin = cosine(latitude / 360 - 0.25); last[3] = cos = cosine(latitude / 360);
     const near = RAD / 3600 * sin / Math.max(cos, 0.02);
@@ -110,6 +112,7 @@ export const sunAt = ((at, place) => {
   const east = 0.0000015515 * cos - level * cosine(turns - 0.25), north = cos * z - sin * toward + 0.0000426352 * 0.0067 * sin * cos;
   const up = sin * z + cos * toward - 0.0000426352 * (1 - 0.00335 * sin * sin) / seen[2];
   const flat = Math.sqrt(east * east + north * north), high = angle(up, flat, Math.sqrt(up * up + flat * flat)), azimuth = angle(east, north, flat);
+  if (how !== undefined && how.air === false) return { height: high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
   // The air. The tangent of high + 10.3 / (high + 5.11) comes from up / flat and the small rest, which is quicker.
   const rest = 10.3 / (high + 5.11) * RAD, small = rest + rest * rest * rest / 3;
   return { height: high > -1 ? high + 0.017 * (flat - up * small) / (up + flat * small) + 0.0000321 : high > -3 ? high + FADE * (high + 3) : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
@@ -121,8 +124,9 @@ export function number(value, name, least, most) {
 }
 
 export function moment(at, name) {
-  if (!(at instanceof Date) || Number.isNaN(+at)) throw new TypeError(`sunreel: ${name} must be a valid Date`);
-  if (!(at.getTime() >= OLDEST && at.getTime() < NEWEST)) throw new RangeError(`sunreel: ${name} must be between 1950 and 2099`);
+  // A date from another frame is not an `instanceof Date` here.
+  if (Object.prototype.toString.call(at) !== "[object Date]" || Number.isNaN(+at)) throw new TypeError(`sunreel: ${name} must be a valid Date`);
+  if (!(at.getTime() >= OLDEST && at.getTime() < END)) throw new RangeError(`sunreel: ${name} must be between 1950 and 2099`);
   return at;
 }
 

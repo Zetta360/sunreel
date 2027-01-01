@@ -56,6 +56,21 @@ node tools/page-test.mjs
 
 All tests have to pass. If you change what the sun or the sheets do, add a test that fails without your change.
 
+## Changing the package without a Mac
+
+For `js/index.js`, `js/times.js` and the tests you need only Node 20 or newer. The finished programs come from npm, from version 0.2.0 on:
+
+```sh
+npm pack sunreel
+mkdir -p build/js
+tar -xzf sunreel-*.tgz -C build/js --strip-components 1
+node tools/index-js.mjs build/js
+node --test js/test.mjs
+```
+
+Repeat the last two lines after every change. `js/sun.js` is put together with a program in Blood, so changes to it are only tested
+on a Mac, or by GitHub in your pull request.
+
 ## What happens with your pull request
 
 GitHub builds everything and runs all these tests. It takes some minutes, and for your first contribution it only starts
@@ -64,10 +79,10 @@ accepted. The tests know if the page works, and not if a change is good. That is
 
 ## Releases on npm
 
-Only for those who may publish. Set the new version in `js/package.json` and merge it. Then, from a clean copy of `main`:
+Only for those who may publish. Set the new version in `js/package.json`, say in `CHANGELOG.md` what changed, and merge it. Then, from a clean copy of `main`:
 
 1. `tools/js.sh` puts the package together, and `node --test js/test.mjs` tests it.
-2. `cd build/js && npm pack --dry-run` shows what goes out: 9 files, with `wasm.js` and `licences.txt`.
+2. `cd build/js && npm pack --dry-run` shows what goes out: 12 files, with `wasm.js` and `licences.txt`.
 3. `npm publish`, in that same folder. In `js` itself npm refuses, because that folder is not finished.
 
 ## What a change should keep
