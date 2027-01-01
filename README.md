@@ -22,8 +22,8 @@ Free, for browsers and Node, from 1950 to 2099. [How to use it](js/README.md). W
 
 **[Open it in the browser ↗](https://zetta360.github.io/sunreel/)** or [watch the film](https://zetta360.github.io/sunreel/film.mp4), 51 seconds with sound.
 
-It also knows [sunrise and the golden hour, how the sun meets a window or a solar panel, and when it stands right at the end of your
-street](js/README.md#what-you-can-do-with-it).
+It also knows [when the sun really reaches your window or garden past the houses around it, sunrise and the golden hour, and how the
+sun meets a solar panel](js/README.md#what-you-can-do-with-it).
 
 Its sun is **the most exact of 25 packages, and the fastest once it runs**, measured against NASA's data. [See the benchmark](#the-most-exact-of-25).
 
@@ -118,7 +118,7 @@ in `build/js`, and `node --test js/test.mjs` tests it. It is on npm as [sunreel]
 | `packages/room` | The room, its furniture and the drawing. |
 | `examples/web`, `web` | The page. `engrave.mjs` prints its pictures as grain, `figures.mjs` moves them. |
 | `examples/js`, `js` | The package for JavaScript. |
-| `bench` | Compares where the sun stands with NASA and with 24 other packages. |
+| `bench` | Compares where the sun stands, and when it rises, with NASA and with other packages. |
 | `examples/proof` | Draws the wall with nothing but exact rays, to check the live room against. |
 
 All tests run on GitHub for every pull request, see [tests.yml](.github/workflows/tests.yml).
@@ -183,7 +183,8 @@ better? Please tell us. What to know about the numbers:
 - Most of the others leave out one thing: the Earth does not turn as evenly as a clock. Sunreel has a table of that.
   `nrel-spa`, `solar-spa` and `sunrise-sunset-js` can be told, and were told NASA's own value each time. Left alone they
   are 0.001 degrees off. How the Earth will turn in the future is unknown to everybody, so the comparison ends with 2025.
-- Where a package can leave out the air, it was compared without it. `suncalc`, `@openwaters/almanac` and Sunreel cannot.
+- Where a package can leave out the air, it was compared without it. `suncalc` and `@openwaters/almanac` cannot, and Sunreel was
+  measured with it too, as most will use it.
   Near the horizon, real air bends the light by up to some tenths of a degree more or less than any formula says.
 - `suncalc2`, `suncalc3`, `suncalc-ts` and `@math.gl/sun` use the method of the first `suncalc`. That one has become
   much more exact since. `sun-position_grena3` is made for 2010 and later, and was only asked about that.
@@ -203,6 +204,47 @@ better? Please tell us. What to know about the numbers:
 - Not compared: `sun-position`, which has to load time zones from the internet first, more packages with the same Swiss
   Ephemeris inside, services that need a key, and libraries that give only the parts to work it out yourself.
 
+### Sunrise and sunset
+
+21 of the packages also say when the sun rises and sets. Here they are at 60 places between 60° south and 60° north, 960 times from 1973
+to 2025. NASA's data says when the middle of the sun is 50 minutes of arc under the horizon, and that is what almanacs call
+sunrise and sunset:
+
+| | mean error | worst error | days per second |
+|---|---|---|---|
+| **sunreel** | 0.01 s | 0.07 s | 231,000 |
+| js-ephemeris-lite 1.5.0 | 0.02 s | 0.12 s | 8,270 |
+| swisseph-wasm 1.1.0 | 0.25 s | 0.81 s | 746 |
+| @astrologer/ephemera 1.4.0 | 0.25 s | 0.81 s | 23,000 |
+| @openwaters/almanac 0.16.1 | 0.25 s | 0.78 s | 9,180 |
+| open-ephemeris 0.2.0 | 0.25 s | 0.79 s | 8,220 |
+| astronomy-engine 2.1.19 | 0.25 s | 0.78 s | 20,000 |
+| @ricemath/solar 0.1.2 | 0.76 s | 2.06 s | 72,200 |
+| @observerly/astrometry 0.79.0 | 0.78 s | 2.11 s | 990 |
+| solar-spa 3.0.0 | 0.79 s | 2.10 s | 56,100 |
+| nrel-spa 2.2.0 | 0.79 s | 2.10 s | 30,300 |
+| sunrise-sunset-js 4.0.0 | 0.80 s | 2.23 s | 53,200 |
+| astronomy-bundle 7.7.7 | 0.85 s | 2.78 s | 4,370 |
+| @astronomy-bundle/sun 9.38.0 | 1.06 s | 4.12 s | 2,090 |
+| suncalc 2.1.4 | 1.11 s | 5.62 s | 161,000 |
+| @ifc-lite/solar 1.15.7 | 1.19 s | 5.17 s | 71,500 |
+| @litejs/sun 26.8.0 | 1.22 s | 5.58 s | 144,000 |
+| @tubular/astronomy 3.5.6 | 29.80 s | 32.76 s | 1,860 |
+| suncalc2 1.8.1 | 78.28 s | 196.36 s | 1,100,000 |
+| suncalc3 2.0.5 | 78.28 s | 196.36 s | 484,000 |
+| suncalc-ts 3.1.2 | 78.28 s | 196.36 s | 1,090,000 |
+
+- **Nobody needs hundredths of a second here.** Real air and real hills shift the sunrise by far more. It only shows that nothing is
+  missing in the calculation.
+- **Sunreel is the most exact, and not the fastest.** The three that are faster use the method of the first `suncalc`, and are more than a
+  minute off on average. Among the other 18 it is the fastest.
+- All of them do different amounts of work for a day. Sunreel gives nine times, from the end of the night to the next, and some
+  others only these two.
+- Those with 0.25 seconds do nothing wrong: they leave out that the Earth does not turn evenly. `@tubular/astronomy` gives whole
+  minutes, and `@astronomy-bundle/sun` takes the sun as wide as it is on the day, which makes up to two seconds.
+- The places are near Greenwich, within 30 degrees, so that all packages mean the same day.
+- [bench/times.mjs](bench/times.mjs) measures it, and [bench/risers.mjs](bench/risers.mjs) shows how each package was asked.
+
 [tools/sun-table.mjs](tools/sun-table.mjs) makes the table from NASA's data. It should be run again once in a few years.
 
 ## Limits
@@ -217,8 +259,8 @@ better? Please tell us. What to know about the numbers:
 - A window does with one picture what a stencil does more simply and brighter. Two sheets pay off for several pictures, or
   for one that should only show at its time.
 - The room is a box with some furniture, not yours. Furniture is not counted when the pictures are placed.
-- Tried in Chrome with WebGPU and WebGL 2 on a Mac, and in Safari in the simulators of an iPad and an iPhone. Firefox and slower devices
-  have not been tried.
+- Tried in Chrome with WebGPU and WebGL 2 on a Mac, in Firefox with WebGL 2 on a Mac, and in Safari in the simulators of an iPad and an
+  iPhone. Real phones and slower devices have not been tried.
 
 ## Contributing
 

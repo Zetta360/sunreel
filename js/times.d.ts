@@ -1,2 +1,2 @@
-export { sunTimes, sunWhen, sunOn, sunVector } from "./index.js";
-export type { Place, Sun, SunTimes } from "./index.js";
+export { sunTimes, sunWhen, sunReaches, sunOn, sunVector } from "./index.js";
+export type { House, Place, SkylinePoint, Sun, SunTimes } from "./index.js";

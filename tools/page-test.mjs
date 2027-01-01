@@ -1,5 +1,6 @@
 // Opens build/web in Chrome, wide and as narrow as a phone, and fails if the page does not work. After tools/web.sh:
 // node tools/page-test.mjs [folder for pictures]. Needs Node 22. CHROME says where Chrome is, if not in the usual place.
+// With --firefox it does the same in Firefox, and FIREFOX says where that is.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -8,8 +9,8 @@ import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const web = new URL("../build/web/", import.meta.url), pictures = process.argv[2];
+const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", firefox = process.env.FIREFOX ?? "/Applications/Firefox.app/Contents/MacOS/firefox";
+const fox = process.argv.includes("--firefox"), web = new URL("../build/web/", import.meta.url), pictures = process.argv.slice(2).find((a) => a !== "--firefox");
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json", ".jpg": "image/jpeg", ".png": "image/png", ".mp4": "video/mp4", ".woff": "font/woff", ".txt": "text/plain" };
 const missing = [];
 const server = createServer((ask, answer) => {
@@ -21,38 +22,78 @@ const server = createServer((ask, answer) => {
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 
-/// Opens the page in a browser of its own, waits until it is ready and hands it to `check`.
-async function open(query, width, height, check) {
-  const home = mkdtempSync(join(tmpdir(), "sunreel-")), wrong = [];
-  const browser = spawn(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${home}`, "--no-first-run", "--disable-extensions", "--mute-audio", "--enable-unsafe-swiftshader", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-  const gone = new Promise((done) => browser.once("exit", done));
-  try {
-    const port = await new Promise((done, fail) => {
-      let said = "";
-      browser.on("error", fail);
-      browser.on("exit", () => fail(new Error(`Chrome did not start: ${said}`)));
-      browser.stderr.on("data", (d) => { said += d; const m = said.match(/ws:\/\/127\.0\.0\.1:(\d+)/); if (m) done(m[1]); });
-    });
-    const tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(), wire = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
-    await new Promise((done, fail) => { wire.onopen = done; wire.onerror = fail; });
-    const waiting = new Map();
-    let last = 0;
-    wire.onmessage = ({ data }) => {
-      const m = JSON.parse(data);
+/// Starts a program and waits until it says where it listens.
+function start(program, options, says) {
+  const browser = spawn(program, options, { stdio: ["ignore", "ignore", "pipe"] });
+  return { browser, gone: new Promise((done) => { browser.once("exit", done); browser.once("error", done); }), port: new Promise((done, fail) => {
+    let said = "";
+    browser.on("error", fail);
+    browser.on("exit", () => fail(new Error(`The browser did not start: ${said}`)));
+    browser.stderr.on("data", (d) => { said += d; const m = said.match(says); if (m) done(m[1]); });
+  }) };
+}
+
+/// Sends commands and waits for the answers. What comes without being asked goes to `heard`.
+async function connect(address, heard) {
+  const wire = new WebSocket(address), waiting = new Map();
+  await new Promise((done, fail) => { wire.onopen = done; wire.onerror = () => fail(new Error(`No answer at ${address}`)); });
+  let last = 0;
+  wire.onmessage = ({ data }) => { const m = JSON.parse(data), ask = waiting.get(m.id); waiting.delete(m.id); if (ask) ask(m); else heard(m); };
+  return (method, params = {}) => new Promise((done) => { waiting.set(++last, done); wire.send(JSON.stringify({ id: last, method, params })); });
+}
+
+/// Chrome, by its own protocol.
+async function openChrome(home, wrong) {
+  const { browser, gone, port } = start(chrome, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${home}`, "--no-first-run", "--disable-extensions", "--mute-audio", "--enable-unsafe-swiftshader", "about:blank"], /ws:\/\/127\.0\.0\.1:(\d+)/);
+  return { browser, gone, ready: async () => {
+    const tabs = await (await fetch(`http://127.0.0.1:${await port}/json`)).json(), ask = await connect(tabs.find((t) => t.type === "page").webSocketDebuggerUrl, (m) => {
       if (m.method === "Runtime.exceptionThrown") wrong.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") wrong.push(m.params.args.map((a) => a.value ?? a.description).join(" "));
-      waiting.get(m.id)?.(m.result ?? m); waiting.delete(m.id);
-    };
-    const send = (method, params = {}) => new Promise((done) => { waiting.set(++last, done); wire.send(JSON.stringify({ id: last, method, params })); });
-    const run = async (expression) => {
-      const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-      if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-      return r.result?.value;
-    };
-    const picture = async () => (await send("Page.captureScreenshot", { format: "png" })).data;
+    }), send = async (method, params) => { const m = await ask(method, params); return m.result ?? m; };
     await send("Runtime.enable"); await send("Page.enable");
-    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/index.html${query}` });
+    return {
+      size: (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }),
+      go: (url) => send("Page.navigate", { url }),
+      picture: async () => (await send("Page.captureScreenshot", { format: "png" })).data,
+      run: async (expression) => {
+        const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+        if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+        return r.result?.value;
+      },
+    };
+  } };
+}
+
+/// Firefox, by WebDriver BiDi.
+async function openFirefox(home, wrong) {
+  const { browser, gone, port } = start(firefox, ["--headless", "--no-remote", "--profile", home, "--remote-debugging-port", "0", "about:blank"], /ws:\/\/127\.0\.0\.1:(\d+)/);
+  return { browser, gone, ready: async () => {
+    const ask = await connect(`ws://127.0.0.1:${await port}/session`, (m) => { if (m.method === "log.entryAdded" && m.params.level === "error") wrong.push(`${m.params.text} ${m.params.stackTrace?.callFrames?.[0]?.url ?? ""}`); });
+    const send = async (method, params) => { const m = await ask(method, params); if (m.type === "error") throw new Error(`${method}: ${m.error}, ${m.message}`); return m.result; };
+    await send("session.new", { capabilities: {} });
+    await send("session.subscribe", { events: ["log.entryAdded"] });
+    const { context } = (await send("browsingContext.getTree")).contexts[0];
+    return {
+      size: (width, height) => send("browsingContext.setViewport", { context, viewport: { width, height } }),
+      go: (url) => send("browsingContext.navigate", { context, url, wait: "none" }),
+      picture: async () => (await send("browsingContext.captureScreenshot", { context })).data,
+      // As text, because BiDi has a form of its own for every kind of value.
+      run: async (expression) => {
+        const r = await send("script.evaluate", { expression: `(async () => JSON.stringify(await (0, eval)(${JSON.stringify(expression)})))()`, target: { context }, awaitPromise: true });
+        if (r.type === "exception") throw new Error(r.exceptionDetails.text);
+        return r.result.value === undefined ? undefined : JSON.parse(r.result.value);
+      },
+    };
+  } };
+}
+
+/// Opens the page in a browser of its own, waits until it is ready and hands it to `check`.
+async function open(query, width, height, check) {
+  const home = mkdtempSync(join(tmpdir(), "sunreel-")), wrong = [], { browser, gone, ready } = await (fox ? openFirefox : openChrome)(home, wrong);
+  try {
+    const { size, go, run, picture } = await ready();
+    await size(width, height);
+    await go(`http://127.0.0.1:${server.address().port}/index.html${query}`);
     let result;
     for (const until = Date.now() + 90000; Date.now() < until && result?.state !== "done" && !wrong.length; await sleep(200)) result = await run("window.result");
     assert.ok(result?.state === "done", wrong.length ? `errors in the page: ${wrong.join("\n")}` : "the page is not ready after 90 seconds");
@@ -75,7 +116,7 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
       assert.equal(await run(`[...document.querySelectorAll("nav .sponsor, footer .sponsor")].filter((a) => a.href === "https://indie.md/" && a.checkVisibility() && a.querySelector("use").getBoundingClientRect().width > 15).length`), 2, "the badge of the sponsor is not at the top and at the bottom");
 
       // The room is there: its part of the screen is neither empty nor all of one colour.
-      const keep = (png, what) => { if (pictures) { mkdirSync(pictures, { recursive: true }); writeFileSync(join(pictures, `${name}${what}.png`), Buffer.from(png, "base64")); } };
+      const keep = (png, what) => { if (pictures) { mkdirSync(pictures, { recursive: true }); writeFileSync(join(pictures, `${fox ? "Firefox, " : ""}${name}${what}.png`), Buffer.from(png, "base64")); } };
       keep(await picture(), ", top");
       await run(`document.getElementById("stage").scrollIntoView(); new Promise((done) => setTimeout(done, 1500))`);
       const png = await picture();
@@ -108,6 +149,10 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
       const sun = await run(`import(new URL(document.querySelector("a[download]").href)).then(({ sunAt }) => sunAt(new Date("2027-06-21T09:30Z"), { latitude: 44.43, longitude: 26.1 }))`);
       assert.ok(Math.abs(sun.height - 66.887409) < 0.001 && Math.abs(sun.azimuth - 151.358237) < 0.001, `sun.js is off: ${JSON.stringify(sun)}`);
 
+      // So does the file beside it: on the longest day a window to the south has 8.5 hours of sun.
+      const hours = await run(`import(new URL("times.js", location.href)).then(({ sunReaches }) => sunReaches({ from: new Date("2027-06-20T21:00Z"), facing: 180 }, { latitude: 44.43, longitude: 26.1 }).hours)`);
+      assert.ok(Math.abs(hours - 8.502) < 0.01, `times.js is off: ${hours}`);
+
       // Every button that gives a file gives one of its kind.
       const files = await run(`(async () => {
         const got = [], make = URL.createObjectURL, all = [];
@@ -123,7 +168,7 @@ for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "
       assert.equal(files.length, 7);
       for (const [file, start, size] of files) assert.ok(start === START[file.split(".").at(-1)] && size > 5000, `${file} is not what it should be`);
     });
-    console.log(`ok      ${name} (${drawn})`);
+    console.log(`ok      ${fox ? "Firefox, " : ""}${name} (${drawn})`);
   } catch (x) { failed++; console.log(`FAILED  ${name}\n${x.message}`); }
 }
 server.close();

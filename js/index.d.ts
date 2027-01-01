@@ -75,6 +75,44 @@ export function sunTimes(day: Date, place: Place): SunTimes;
  */
 export function sunWhen(options: { from: Date; hours?: number } & ({ height: number; azimuth?: undefined } | { azimuth: number; height?: undefined }), place: Place): (Sun & { at: Date })[];
 
+/** A point of a skyline: how high, in degrees above the horizon, something reaches in this direction, in degrees from north over east. */
+export interface SkylinePoint { azimuth: number; height: number }
+
+/** Something with a flat top that can stand in front of the sun: a house, a wall, a hedge or a tree. All in metres, as seen from the spot. */
+export interface House {
+  /** Its outline on a map: how far each corner is to the east and to the north of the spot. Less than 0 is west and south. */
+  corners: { east: number; north: number }[];
+  /** How far its top is above the spot. So for a window on the third floor, take off how high that is. */
+  height: number;
+}
+
+/**
+ * When does the sun really reach a spot, a window or a panel, with houses, trees and hills around it? The middle of the sun counts, and
+ * it has to be above the horizon, above everything around, and in front of the surface. Clouds are not in it. Whatever lasts less
+ * than a minute can be missed.
+ */
+export function sunReaches(options: {
+  from: Date;
+  /** 24 if left out, and up to 8784, a year. */
+  hours?: number;
+  /** Where a window or panel looks, in degrees from north over east. If left out, it is an open spot, as in a garden. */
+  facing?: number;
+  /** How far the surface is turned up from lying flat: 90, a window, if left out. */
+  tilt?: number;
+  /**
+   * What stands around, point by point, in any order. Between two points it goes on evenly. Two in one direction, one after the
+   * other, make an upright edge. One point alone counts for all directions.
+   */
+  skyline?: SkylinePoint[];
+  /** What stands around, in metres. Leave out the house the spot itself is on: `facing` takes care of that. */
+  houses?: House[];
+}, place: Place): {
+  /** Hours of sun, all together. */
+  hours: number;
+  /** From when to when, one after the other. */
+  times: { from: Date; to: Date }[];
+};
+
 /**
  * How the sun meets a flat surface. `facing` is where the surface looks, in degrees from north over east, and `tilt` how far it is
  * turned up from lying flat: 0 is a floor, 90 a wall or window, which it is if left out.
