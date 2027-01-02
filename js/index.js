@@ -73,7 +73,8 @@ function bestAt(r, at, shape) {
 }
 
 /// Looks through a day: when can the sun draw a picture of this shape in this room, where, and how large?
-export function sunHours({ from, hours = 24, every = 10, shape = 1.5, ...where } = {}) {
+export function sunHours(options) {
+  const { from, hours = 24, every = 10, shape = 1.5, ...where } = options ?? {};
   const r = readRoom(where);
   moment(from, "from"); number(hours, "hours", 0, 48); number(every, "every", 1, 240); number(shape, "shape", 0.1, 10);
   const all = [];
@@ -87,7 +88,8 @@ export function sunHours({ from, hours = 24, every = 10, shape = 1.5, ...where }
 const forget = typeof FinalizationRegistry === "undefined" ? null : new FinalizationRegistry(({ e, held }) => { if (!broken.has(e)) e.sunreel_close(held); });
 
 /// Works out the two sheets that make the sun draw these pictures.
-export function design({ pictures, pitch, row = 0.008, scatter = true, gap = [0.008, 0.12], ...where } = {}) {
+export function design(options) {
+  const { pictures, pitch, row = 0.008, scatter = true, gap = [0.008, 0.12], ...where } = options ?? {};
   const r = readRoom(where);
   if (!Array.isArray(pictures) || !pictures.length || pictures.length > 60) throw new RangeError("sunreel: pictures must be a list of 1 to 60");
   const times = pictures.map((p, i) => new Date(+moment(p?.at, `pictures[${i}].at`)));

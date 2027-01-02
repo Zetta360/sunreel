@@ -112,14 +112,14 @@ export const sunAt = ((at, place, how) => {
   const east = 0.0000015515 * cos - level * cosine(turns - 0.25), north = cos * z - sin * toward + 0.0000426352 * 0.0067 * sin * cos;
   const up = sin * z + cos * toward - 0.0000426352 * (1 - 0.00335 * sin * sin) / seen[2];
   const flat = Math.sqrt(east * east + north * north), high = angle(up, flat, Math.sqrt(up * up + flat * flat)), azimuth = angle(east, north, flat);
-  if (how !== undefined && how.air === false) return { height: high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
+  if (how != null && how.air === false) return { height: high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
   // The air. The tangent of high + 10.3 / (high + 5.11) comes from up / flat and the small rest, which is quicker.
   const rest = 10.3 / (high + 5.11) * RAD, small = rest + rest * rest * rest / 3;
   return { height: high > -1 ? high + 0.017 * (flat - up * small) / (up + flat * small) + 0.0000321 : high > -3 ? high + FADE * (high + 3) : high, azimuth: azimuth < 0 ? azimuth + 360 : azimuth };
 });
 
 export function number(value, name, least, most) {
-  if (typeof value !== "number" || !(value >= least && value <= most)) throw new RangeError(`sunreel: ${name} must be a number from ${least} to ${most}, not ${typeof value === "string" ? `the text "${value}"` : value}`);
+  if (typeof value !== "number" || !(value >= least && value <= most)) throw new RangeError(`sunreel: ${name} must be a number from ${least} to ${most}, not ${typeof value === "string" ? `the text "${value}"` : String(value)}`);
   return value;
 }
 

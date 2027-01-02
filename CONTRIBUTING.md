@@ -24,6 +24,17 @@ review. It can take a while, and some things will be declined. If they are, you 
 3. Change one thing in each pull request. Small ones are reviewed sooner.
 4. Check your change, see below, and write in the pull request what you checked and what you did not.
 
+## What is where
+
+| Folder | What it does |
+|---|---|
+| `packages/sunreel` | The sun, the two sheets, their files, and the light that bounces through the room. |
+| `packages/room` | The room, its furniture and the drawing. |
+| `examples/web`, `web` | The page. `engrave.mjs` prints its pictures as grain, `figures.mjs` moves them. |
+| `examples/js`, `js` | The package for JavaScript. |
+| `bench` | Compares where the sun stands, and when it rises, with NASA and with other packages. |
+| `examples/proof` | Draws the wall with nothing but exact rays, to check the live room against. |
+
 ## Changing the page
 
 You need neither Blood nor a Mac for that. The finished program comes from the public page:
@@ -51,6 +62,7 @@ tools/blood.sh test --release
 tools/web.sh
 tools/js.sh
 node --test js/test.mjs
+node js/fuzz.mjs
 node tools/page-test.mjs
 ```
 
@@ -81,10 +93,12 @@ accepted. The tests know if the page works, and not if a change is good. That is
 
 Only for those who may publish. Set the new version in `js/package.json`, say in `CHANGELOG.md` what changed, and merge it. Then, from a clean copy of `main`:
 
-1. `tools/js.sh` puts the package together, and `node --test js/test.mjs` tests it.
-2. `cd build/js && npm pack --dry-run` shows what goes out: 12 files, with `wasm.js` and `licences.txt`.
-3. `npm publish`, in that same folder. In `js` itself npm refuses, because that folder is not finished.
-4. `gh release create v0.3.0 --title 0.3.0`, with the right number and what `CHANGELOG.md` says about it.
+1. `node tools/release.mjs` builds and checks everything, and ends with "GO" or "NO GO". With a "NO GO" nothing goes out.
+2. What no program can check: does each sentence on the page and in the guides still hold? Is everything that was not tried still named?
+3. `npm publish`, in `build/js`. In `js` itself npm refuses, because that folder is not finished.
+4. The files of `build/web` go to the branch `gh-pages`.
+5. `gh release create v0.3.0 --title 0.3.0`, with the right number and what `CHANGELOG.md` says about it.
+6. `node tools/release.mjs --after` looks if npm, the page and GitHub give away what was built here.
 
 ## What a change should keep
 
