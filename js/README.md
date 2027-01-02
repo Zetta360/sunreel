@@ -13,11 +13,13 @@ import { sunAt } from "sunreel/sun.js";
 sunAt(new Date("2027-06-21T12:30+03:00"), { latitude: 44.43, longitude: 26.1 }); // { height: 66.887, azimuth: 151.358 }
 ```
 
-`height` is in degrees above the horizon, with the bending of light in the air, and `azimuth` in degrees from north over east. Dates
-from 1950 to 2099 work.
+`height` is in degrees above the horizon, with the bending of light in the air, and `azimuth` in degrees from north over east. In a
+place, west and south are negative: New York is at longitude -74. Dates from 1950 to 2099 work.
 
 Without npm, save [sun.js](https://zetta360.github.io/sunreel/sun.js) next to your own code and import `"./sun.js"`. It is one file
 of 31 KB and needs nothing else. For what comes next, save [times.js](https://zetta360.github.io/sunreel/times.js) beside it. In Node, your code has to be a module, for example with a name that ends in `.mjs`.
+
+You use `suncalc`, and it works for you? [Then stay with it](https://github.com/Zetta360/sunreel#should-you-switch-from-suncalc).
 
 ## What you can do with it
 
@@ -37,10 +39,13 @@ day.rise; // 05:31:03 in Bucharest, as a Date
 day.goldStarts; // 20:18:58, the sun is down to 6 degrees
 day.set; // 21:03:39
 day.daylight; // 15.54 hours
+
+// A Date has no time zone of its own. This is how it looks on a clock there:
+day.rise.toLocaleTimeString("en-GB", { timeZone: "Europe/Bucharest" }); // "05:31:03"
 ```
 
-There are `nightEnds`, `dawn`, `rise`, `goldEnds`, `noon`, `goldStarts`, `set`, `dusk` and `nightStarts`, and `highest`, the height at
-noon. Near the poles a time is `null` if it does not come that day. Give a moment from around midday of the day you mean, in the
+There are `nightEnds`, `dawn`, `rise`, `goldEnds`, `noon`, `goldStarts`, `set`, `dusk` and `nightStarts`. At `noon` the sun is at its highest, and `highest` says
+how high. Near the poles a time is `null` if it does not come that day. Give a moment from around midday of the day you mean, in the
 time of the place, and time zones cannot get in the way.
 
 **When does the sun stand right at the end of the street?** Or clear the roof of the house opposite?
@@ -58,6 +63,7 @@ It looks 24 hours ahead, or as far as `hours` says, up to a year.
 import { sunReaches } from "sunreel";
 
 // One house to the south, 15 m away and 9 m higher than the window. Its corners on a map, in metres from the window.
+// West and south are negative.
 const houses = [{ height: 9, corners: [{ east: -12, north: -15 }, { east: 4, north: -15 }, { east: 4, north: -27 }, { east: -12, north: -27 }] }];
 
 const day = sunReaches({ from: new Date("2027-02-14T00:00+02:00"), facing: 180, houses }, place);
@@ -170,7 +176,7 @@ const screen = design({
 |---|---|
 | `sunTimes(day, place)` | Sunrise, sunset, noon, twilight and golden hours of a day. |
 | `sunWhen({ from, hours, height }, place)` or with `azimuth` | When the sun is at a height or in a direction. |
-| `sunReaches({ from, hours, facing, tilt, houses, skyline }, place)` | From when to when the sun reaches a spot, a window or a panel, past what stands around it. |
+| `sunReaches({ from, hours, facing, tilt, houses, skyline }, place)` | From when to when the sun reaches a spot, a window or a panel, past what stands around it, in the next 24 hours or as many as `hours` says. |
 | `sunOn(sun, { facing, tilt })` | How the sun meets a window, a wall or a panel. |
 | `sunVector(sun)` | The direction towards the sun, for 3D programs. |
 | `sunAt(date, { latitude, longitude })` | Where the sun stands, also alone from `"sunreel/sun.js"`, which loads faster: `height` above the horizon and `azimuth` from north over east, in degrees. From 1973 to 2025 within 0.0005 degrees of NASA, with the sun at least one degree up and not right at the poles, see [the comparison](https://github.com/Zetta360/sunreel#how-exact-the-sun-is). With `{ air: false }` as a third argument, the height leaves out the bending of light in the air. |

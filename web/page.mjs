@@ -326,13 +326,17 @@ function describe() {
   document.querySelectorAll("[data-for]").forEach((e) => (e.hidden = e.dataset.for !== wish.kind));
 }
 $("city").append(new Option("Another place", ""), ...CITIES.map((c) => new Option(c.name, c.name)));
+/// Is this a day of the calendar that the sun is known for? There is no 31 February.
+const isDay = (d) => /^\d{4}-\d\d-\d\d$/.test(d) && d >= $("date").min && d <= $("date").max && new Date(Date.parse(d) || 0).toISOString().startsWith(d);
 document.querySelectorAll("[name=kind]").forEach((e) => (e.onchange = () => { wish.kind = e.value; wish.first = null; stop(); renew(false).then(() => { go(scene.times[0]); if (wish.kind === "bird" || wish.kind === "clock") play(); }); }));
 $("text").oninput = () => { wish.text = $("text").value; stop(); later(); };
 $("city").onchange = () => { const c = CITIES.find((x) => x.name === $("city").value); if (c) { Object.assign(wish, { lat: c.latitude, lon: c.longitude, zone: c.zone, first: null }); later(false); } };
 const number = (id, key) => ($(id).onchange = () => { const e = $(id), v = Math.min(+e.max, Math.max(+e.min, +e.value)); if (Number.isFinite(v) && e.value !== "") { wish[key] = v; wish.first = null; return true; } e.value = wish[key]; });
 for (const [id, key] of [["lat", "lat"], ["lon", "lon"]]) { number(id, key); const f = $(id).onchange; $(id).onchange = () => f() && later(false); }
 for (const id of ["wide", "high", "sill", "away"]) { number(id, id); const f = $(id).onchange; $(id).onchange = () => f() && build(false).catch(broken); }
-$("date").onchange = () => { if ($("date").value) { wish.date = $("date").value; wish.first = null; later(false); } };
+$("date").onchange = () => { if (isDay($("date").value)) { wish.date = $("date").value; wish.first = null; later(false); } };
+// Only when the field is left: on the way to 2027 there is a year 2, 20 and 202.
+$("date").onblur = () => { $("date").value = wish.date; };
 $("facing").oninput = () => { wish.facing = +$("facing").value; wish.first = null; $("way").textContent = wayOf(wish.facing); later(false); };
 $("first").onchange = () => { const [h, m] = $("first").value.split(":").map(Number); if (Number.isFinite(h)) { wish.first = h * 60 + m; later(false); } };
 $("auto").onclick = () => { wish.first = null; renew(false).then(() => scene && go(scene.times[0])); };
@@ -451,7 +455,7 @@ async function recall() {
   if (["words", "draw", "clock", "bird"].includes(q.get("kind"))) wish.kind = q.get("kind");
   if (q.get("text")) wish.text = q.get("text").slice(0, 120);
   for (const k of ["lat", "lon", "facing", "wide", "high", "sill", "away"]) { const e = $(k), v = parseFloat(q.get(k)); if (Number.isFinite(v)) wish[k] = Math.min(+e.max, Math.max(+e.min, v)); }
-  if (/^\d{4}-\d\d-\d\d$/.test(q.get("date")) && Number.isFinite(Date.parse(q.get("date")))) wish.date = q.get("date");
+  if (isDay(q.get("date"))) wish.date = q.get("date");
   if (/^\d{1,4}$/.test(q.get("first")) && +q.get("first") < 1440) wish.first = +q.get("first");
   try { new Intl.DateTimeFormat("en", { timeZone: q.get("zone") }); if (q.get("zone")) wish.zone = q.get("zone"); } catch {}
   if (q.get("film")) try {

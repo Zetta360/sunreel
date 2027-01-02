@@ -1,5 +1,15 @@
 # What changed
 
+## 0.3.1
+
+Better:
+
+- `null` instead of the options gets an error that says what is missing, and so does a value that cannot even be written down, such as a
+  symbol. Before, JavaScript's own error came up, which helps nobody.
+- All functions were tried with millions of wrong, extreme and random questions. Nothing else broke.
+
+Nothing that worked in 0.3.0 works differently.
+
 ## 0.3.0
 
 New:

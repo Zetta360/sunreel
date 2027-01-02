@@ -44,6 +44,8 @@ jobs:
           node-version: 24
       - name: Test the package with a new Node
         run: node --test js/test.mjs
+      - name: Try to break the package
+        run: node js/fuzz.mjs 30
       - name: Build the page
         run: tools/web.sh
       - name: Open the page in Chrome

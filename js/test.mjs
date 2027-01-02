@@ -1,5 +1,6 @@
 // Tests the package as it is published: tools/js.sh, then node --test js/test.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { design, sunAt, sunHours, sunOn, sunReaches, sunTimes, sunVector, sunWhen, testKit } from "../build/js/index.js";
@@ -476,6 +477,12 @@ test("errors say what is wrong", () => {
   assert.throws(ask({ window: { width: 10, height: 5, facing: 180 }, room: { width: 12 }, pitch: 0.004, row: 0.002 }), /too fine/);
   assert.throws(() => design(), /window\.width must be a number/);
   assert.throws(() => sunHours(), /window\.width must be a number/);
+  // Nothing at all, and things that are no numbers, get an answer in plain words too.
+  for (const f of [design, sunHours]) assert.throws(() => f(null), /window\.width must be a number/);
+  for (const f of [sunWhen, sunReaches]) assert.throws(() => f(null, place), /from must be a valid Date/);
+  assert.throws(() => sunOn({ height: 10, azimuth: 180 }, null), /facing must be a number/);
+  assert.deepEqual(sunAt(first, place, null), sunAt(first, place));
+  assert.throws(() => sunAt(first, { latitude: Symbol("x"), longitude: 26 }), /place\.latitude must be a number .*not Symbol\(x\)/);
   assert.throws(ask({ pictures: [{ at: first, image: picture(1024, 2, () => true) }] }), /1024 x 2 pixels is too wide/);
   assert.doesNotThrow(ask({ room: null }));
   assert.throws(() => two().light(first, { on: "ceiling" }), /on must be one of/);
@@ -508,4 +515,31 @@ test("it can be used again and again", () => {
   for (let i = 0; i < 60; i++) two();
   assert.equal(two().inner.svg(), same);
   assert.ok(process.memoryUsage().arrayBuffers - e < 400e6);
+});
+
+test("the examples in the guides give the answers that stand beside them", async () => {
+  const text = (name) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8"), tools = { design, sunAt, sunHours, sunOn, sunReaches, sunTimes, sunVector, sunWhen, testKit };
+  const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Bucharest", timeStyle: "medium" });
+  // All numbers and times in an answer, one after the other.
+  const all = (v) => (v instanceof Date ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(all) : typeof v === "number" || typeof v === "string" ? [v] : []);
+  let seen = 0;
+  const check = (answer, says) => {
+    const told = says.match(/\d\d:\d\d:\d\d|\d+(\.\d+)?/g) ?? [], is = all(answer);
+    // A sentence in words, such as "in the evening, and the next morning", tells no number.
+    if (!told.length) return;
+    assert.ok(told.length >= is.length, `${says}: there is more in the answer`);
+    is.forEach((v, i) => assert.equal(v instanceof Date ? clock.format(v) : typeof v === "string" ? v : v.toFixed(told[i].split(".")[1]?.length ?? 0), told[i], says));
+    seen++;
+  };
+  for (const guide of ["README.md", "js/README.md"]) {
+    // What one example makes, the next ones use. Those for a canvas only work in a browser.
+    const code = [...text(guide).matchAll(/```js\n([\s\S]*?)```/g)].map((m) => m[1]).filter((c) => !c.includes("OffscreenCanvas")).join("\n")
+      .replace(/^import .*$/gm, "").replace(/^const (?=\{)(.*);$/gm, "var $1;").replace(/^const /gm, "var ").replace(/^(?:var (\w+) = )?(.+?);? \/\/ (.*)$/gm, (line, name, value, says) =>
+        (/^\s/.test(line) || value.startsWith("//") ? line : `${name ? `var ${name} = ${value}; ` : ""}check(${name ?? value}, ${JSON.stringify(says)});`));
+    await new (async () => {}).constructor("check", "light", "writeFileSync", "console", ...Object.keys(tools), code)(check, { position: { set() {} } }, () => {}, { log() {} }, ...Object.values(tools));
+  }
+  assert.ok(seen >= 12, `only ${seen} answers were found`);
+  // The page shows the first example of the README, with the same answer.
+  const plain = (s) => s.replace(/<[^>]*>/g, "").replace(/\s+/g, " "), first = text("README.md").match(/sunAt\(new Date\("([^"]+)"\).*\/\/ (\{.*\})/);
+  for (const part of first.slice(1)) assert.ok(plain(text("web/index.html")).includes(part), `the page does not say ${part}`);
 });

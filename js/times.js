@@ -82,7 +82,8 @@ export function sunTimes(day, place) {
 }
 
 /// When the sun is at this height or in this direction.
-export function sunWhen({ from, hours = 24, height, azimuth } = {}, place) {
+export function sunWhen(options, place) {
+  const { from, hours = 24, height, azimuth } = options ?? {};
   latLon(place); moment(from, "from"); number(hours, "hours", 0, 8784);
   if ((height === undefined) === (azimuth === undefined)) throw new TypeError("sunreel: give either a height or an azimuth");
   if (azimuth === undefined) number(height, "height", -90, 90); else number(azimuth, "azimuth", 0, 360);
@@ -129,7 +130,8 @@ function around(skyline, houses) {
 }
 
 /// When the sun reaches a spot, a window or a panel, past everything that stands around it.
-export function sunReaches({ from, hours = 24, facing, tilt, skyline = [], houses = [] } = {}, place) {
+export function sunReaches(options, place) {
+  const { from, hours = 24, facing, tilt, skyline = [], houses = [] } = options ?? {};
   latLon(place); moment(from, "from"); number(hours, "hours", 0, 8784);
   const open = facing === undefined && tilt === undefined, [roof, top] = around(skyline, houses), date = new Date(0), end = Math.min(+from + hours * 3600000, LAST);
   if (!open) sunOn({ height: 0, azimuth: 0 }, { facing, tilt });
@@ -165,7 +167,8 @@ export function sunReaches({ from, hours = 24, facing, tilt, skyline = [], house
 }
 
 /// How the sun meets a surface.
-export function sunOn(sun, { facing, tilt = 90 } = {}) {
+export function sunOn(sun, surface) {
+  const { facing, tilt = 90 } = surface ?? {};
   number(facing, "facing", 0, 360); number(tilt, "tilt", 0, 180);
   const h = number(sun?.height, "sun.height", -90, 91) * RAD, turn = (number(sun.azimuth, "sun.azimuth", 0, 360) - facing) * RAD, t = tilt * RAD;
   const straight = Math.sin(h) * Math.cos(t) + Math.cos(h) * Math.sin(t) * Math.cos(turn), front = Math.cos(h) * Math.cos(turn);

@@ -104,6 +104,15 @@ async function open(query, width, height, check) {
 }
 
 let failed = 0;
+// A shared link is text that anybody can change. What makes no sense in it is left out, and the page works all the same.
+for (const date of ["2027-02-31", "9999-12-31", "0001-01-01"]) {
+  try {
+    await open(`#kind=words&text=HI&lat=nonsense&zone=Nope/Zone&film=%%%&date=${date}`, 1280, 800, async ({ run }) => {
+      assert.equal(await run(`document.getElementById("date").value`), new Date().toLocaleDateString("sv-SE"), "the page takes a day that it does not know the sun for");
+    });
+    console.log(`ok      a broken link with the day ${date}`);
+  } catch (x) { failed++; console.log(`FAILED  a broken link with the day ${date}\n${x.message}`); }
+}
 for (const [name, query, width, height] of [["wide", "", 1280, 800], ["phone", "", 390, 844], ["wide, WebGL 2", "?backend=webgl2", 1280, 800]]) {
   try {
     let drawn;

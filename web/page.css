@@ -148,10 +148,8 @@ h2 { font-size: 17px; text-transform: uppercase; letter-spacing: .07em; line-hei
 .still { display: none; }
 .uses, .use { display: grid; gap: 10px; align-content: start; } .use pre { margin: 0; padding: 14px 16px; background: var(--deep); }
 
-/* The one place where the light is red. */
-.blood { --hot: #ff4259; } .blood mark { color: #fff; background: #c91a38; padding: .06em .3em .1em; animation: none; }
+/* Code. */
 pre { margin: 14px 0 0; overflow-x: auto; font: inherit; font-size: 14px; line-height: 1.7; color: var(--ink); scrollbar-width: thin; } code { font: inherit; } pre b { color: var(--hot); font-weight: 400; } pre i { color: #8b8479; font-style: normal; }
-.code.sun, .blood:has([value=sun]:checked) .code.ray { display: none; } .blood:has([value=sun]:checked) .code.sun { display: block; }
 
 .steps { list-style: none; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 34px; } .steps li { display: grid; gap: 8px; align-content: start; border-top: 1px solid var(--line); padding-top: 16px; } .steps b { font-size: 34px; letter-spacing: -.02em; line-height: 1.2; } .steps .last { grid-column: 1 / -1; border: 0; padding: 0; } .steps .last button { justify-self: start; padding-inline: 34px; }
 footer { max-width: calc(1280px + 2 * var(--side)); margin: 0 auto; padding: 26px var(--side) 48px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 14px; font-size: 14px; } footer p { white-space: nowrap; } footer p:last-child { text-align: right; }
@@ -173,6 +171,7 @@ dialog table { width: 100%; border-collapse: collapse; font-size: 14px; } dialog
 @media (max-width: 1020px) { .why { grid-template-columns: minmax(0, 1fr); } .broad :is(.line, .show > p) { grid-column: 1; } .broad > header { grid-row: auto; } .part { grid-template-columns: minmax(0, 1fr); padding-top: 64px; } .part > header { max-width: 620px; } }
 /* ------------------------------------------------ narrow: the room stays in sight above the controls */
 @media (max-width: 820px) {
+  .use pre { padding-inline: 10px; }
   :root { --side: 18px; font-size: 15px; }
   #hero { padding: 0; min-height: 0; }
   #stage { position: sticky; inset: 0 auto auto; z-index: 3; height: calc(42svh + 86px); background: var(--night); }
