@@ -92,10 +92,11 @@ const LAWS = {
     }
   },
   "what sunHours finds can be built, and draws light": () => {
-    const where = good(), times = sunHours({ ...where, from: new Date(Date.UTC(2027, upTo(12), 1 + upTo(28))), every: 60 });
+    const where = good(), times = sunHours({ ...where, from: new Date(Date.UTC(2027, upTo(12), 1 + upTo(28))), every: 60, shape: 32 / 24 });
     if (!times.length) return;
     const { at, on } = pick(times), data = new Uint8Array(32 * 24).fill(255, 200, 500), screen = design({ ...where, pictures: [{ at, image: { width: 32, height: 24, data } }] });
     if (!(screen.gap > 0 && screen.slit > 0 && screen.slit < screen.pitch)) throw new Error("sizes that cannot be built");
+    if (screen.pictures[0].on !== on) throw new Error(`sunHours says ${on}, and design draws on the ${screen.pictures[0].on}`);
     if (!screen.light(at, { on }).data.some((v) => v > 0)) throw new Error("no light at its own time");
     const pdf = new TextDecoder("latin1").decode(screen.inner.pdf());
     if (!pdf.startsWith("%PDF-") || !pdf.trimEnd().endsWith("%%EOF")) throw new Error("a PDF without an end");
