@@ -36,17 +36,18 @@
       <a class="still" href="#hero" aria-label="The sun writes HELLO on the wall of a dark room. To the room"></a></div>
     <div class="use"><pre tabindex="0"><code><i>// npm install sunreel</i>
 <b>import</b> { sunAt } <b>from</b> "sunreel/sun.js";
-sunAt(<b>new</b> Date("2027-06-21T12:30Z"), {
-  latitude: 44.43, longitude: 26.1
-});
-<i>// { height: 55.8, azimuth: 243.2 }</i></code></pre>
+sunAt(
+  <b>new</b> Date("2027-06-21T12:30+03:00"),
+  { latitude: 44.43, longitude: 26.1 }
+);
+<i>// { height: 66.887, azimuth: 151.358 }</i></code></pre>
       <p><a href="https://github.com/Zetta360/sunreel/blob/main/js/README.md">how to use it <span aria-hidden="true">↗</span></a> · without npm: <a href="sun.js" download>sun.js <span aria-hidden="true">↓</span></a></p>
       <p class="hint">31 KB, free, needs nothing else. from 1950 to 2099. it also knows <a href="https://github.com/Zetta360/sunreel/blob/main/js/README.md#what-you-can-do-with-it">when the sun really reaches your window past the houses around it, sunrise, and the golden hour <span aria-hidden="true">↗</span></a></p></div>
   </div>
   <header><h2 id="t-best">where is the sun? first of <span data-best="count">25</span>.</h2>
     <p>sunreel makes the real sun draw on your wall, so it has to know where the sun will be. we measured our answer and that of <strong><span data-best="others">24</span> packages from npm</strong> against nasa's data, at <span data-best="moments">7,695</span> moments from 1973 to 2025.</p>
     <p>ours came <mark>first</mark> in average error, in worst error and in speed, and second in the time to start.</p>
-    <p><a href="#exact">how exact <span aria-hidden="true">↓</span></a><br><a href="https://github.com/Zetta360/sunreel#how-exact-the-sun-is">how it was done <span aria-hidden="true">↗</span></a></p></header>
+    <p><a href="#exact">how exact <span aria-hidden="true">↓</span></a><br><a href="https://github.com/Zetta360/sunreel/blob/main/docs/benchmark.md">how it was done <span aria-hidden="true">↗</span></a></p></header>
   <div class="show">
     <dl class="facts first"><div><dt data-best="mean">0.00005°</dt><dd>off on average.<br>next: <span data-best="mean2">0.00009°</span> <span data-best="mean2-by">swisseph-wasm</span></dd></div>
       <div><dt data-best="worst">0.00021°</dt><dd>off at worst.<br>next: <span data-best="worst2">0.00040°</span> <span data-best="worst2-by">js-ephemeris-lite</span></dd></div>
@@ -113,7 +114,7 @@ SUN</textarea>
   <div class="show">
     <div class="line"><p>seen from above. five letters, one after another, in one afternoon. <span class="do">drag the sun.</span></p><button class="link" type="button" data-play="cut">pause</button></div>
     <div class="plate tall"><canvas id="cut" tabindex="0" role="img" aria-label="The sun shines through two sheets with slits. Depending on where it stands a different letter lights up on the wall. Arrow keys move the sun."></canvas>
-      <span class="tag" style="left:3%;top:4%">sun</span><span class="tag" style="left:42%;top:4%;translate:-115% 0">slits</span><span class="tag under" id="tag-inner">pictures</span><span class="tag" style="right:3%;top:4%">your wall</span></div>
+      <span class="tag" style="left:3%;top:4%">sun</span><span class="tag" style="left:42%;top:4%;translate:-115% 0">slits</span><span class="tag under">pictures</span><span class="tag" style="right:3%;top:4%">your wall</span></div>
     <p class="spell" id="cut-word" aria-hidden="true"></p>
     <p class="hint">drawn much thicker than it is. in your window the sheets are <span class="gap">14 mm</span> apart, with a slit of <span class="slit">1.2 mm</span> every <span class="pitch">16 mm</span>.</p>
   </div>
@@ -164,7 +165,7 @@ SUN</textarea>
 <section class="part" aria-labelledby="t-true">
   <header><h2 id="t-true">is it true?</h2>
     <p>a pretty room proves nothing. so the wall was drawn a second time with <strong>exact rays</strong> alone, 2,500 for each point.</p>
-    <p><a href="https://github.com/Zetta360/sunreel#what-was-checked">what was checked <span aria-hidden="true">↗</span></a></p></header>
+    <p><a href="https://github.com/Zetta360/sunreel/blob/main/docs/window.md#what-was-checked">what was checked <span aria-hidden="true">↗</span></a></p></header>
   <div class="show">
     <table class="bars"><thead><tr><th colspan="2">live wall against exact rays</th><th>likeness</th></tr></thead><tbody>
       <tr><td>first moment</td><td><i style="--v:.96"></i></td><td>0.96</td></tr>
@@ -174,39 +175,6 @@ SUN</textarea>
       <div><dt>0.53°</dt><dd>is how wide the sun is. it melts the slits into a picture, and it makes small print impossible.</dd></div>
       <div><dt class="none">0</dt><dd>windows built so far. the thickness of the sheets and the bending of light are not counted.</dd></div></dl>
     <p>the idea is older than this page. <a href="https://cs.dartmouth.edu/~wjarosz/publications/baran12manufacturing.html">Baran and others <span aria-hidden="true">↗</span></a> built small sheets like these in 2012, and digital sundials use slits too.</p>
-  </div>
-</section>
-
-<section class="part blood" aria-labelledby="t-blood">
-  <header><h2 id="t-blood">written in blood</h2>
-    <p>the sun, the sheets, the files and every bounce of light are written in <a href="https://blood-lang.org">Blood <span aria-hidden="true">↗</span></a> and run in your browser.</p>
-    <p>the engine is <a href="https://github.com/jonathanperis/fletch">Fletch <span aria-hidden="true">↗</span></a>.</p></header>
-  <div class="show">
-    <div class="tabs" role="radiogroup" aria-label="Which code?"><label><input type="radio" name="code" value="ray" checked><span>one ray</span></label><label><input type="radio" name="code" value="sun"><span>the sun</span></label></div>
-    <div class="code ray"><p>does this ray get through both sheets? the check behind everything else.</p><pre tabindex="0"><code><b>pub</b> <b>fn</b> Screen.lets_through(s: <b>view</b> Screen, y: f32, z: f32, to_sun: math.Vec3) -&gt; f32 {
-    <b>if</b> !s.space.is_open(y, z, to_sun, 0.0f32) { <b>return</b> 0.0f32 }
-    <b>let</b> u = <b>if</b> s.is_flat { y - s.space.sill } <b>else</b> { z - s.space.from }
-    <b>let</b> v = <b>if</b> s.is_flat { z - s.space.from } <b>else</b> { y - s.space.sill }
-    <b>let</b> outer = u - shift(to_sun, s.is_flat).0 * s.gap
-    <b>let</b> part = outer / s.pitch - std.f32.floor(outer / s.pitch)
-    <mark>if part * s.pitch &gt; s.slit { return 0.0f32 }</mark>
-    <b>let</b> x = std.f32.floor(u / s.pitch * s.strips.to_f32()).to_i32()
-    <b>let</b> r = std.f32.floor(v / s.row).to_i32()
-    <b>if</b> x &lt; 0 || r &lt; 0 || x &gt;= (s.columns * s.strips).to_i32() || r &gt;= s.rows.to_i32() { <b>return</b> 0.0f32 }
-    s.inner[(r * (s.columns * s.strips).to_i32() + x).to_u64()].to_f32() / 255.0f32
-}</code></pre></div>
-    <div class="code sun"><p>where the sun stands in the room, and how much of it is left after the air.</p><pre tabindex="0"><code><b>pub</b> <b>fn</b> Sun.seen_from(s: Sun, facing: f64) -&gt; math.Vec3 {
-    <b>let</b> up = std.f64.sin_cos(rad(s.height))
-    <b>let</b> side = std.f64.sin_cos(rad(s.azimuth - facing))
-    math.Vec3.new((-up.1 * side.1).to_f32(), up.0.to_f32(), (-up.1 * side.0).to_f32())
-}
-
-<b>pub</b> <b>fn</b> Sun.strength(s: Sun) -&gt; math.Vec3 {
-    <b>let</b> high = std.f64.sin(rad(s.height)).to_f32()
-    <mark>let air = 1.0f32 / (std.f32.max(high, 0.0f32) + 0.06f32)</mark>
-    <b>let</b> there = std.f32.clamp(high / 0.02f32, 0.0f32, 1.0f32)
-    math.Vec3.new(std.f32.exp(-0.06f32 * air), std.f32.exp(-0.095f32 * air), std.f32.exp(-0.165f32 * air)).scale(34.0f32 * there)
-}</code></pre></div>
   </div>
 </section>
 
@@ -228,6 +196,7 @@ SUN</textarea>
   <div class="show">
     <p>the code is open, and <mark>so is the door</mark>. fixes, ideas and photos of a real window are welcome.</p>
     <p>every contribution is reviewed by a person, one by one, before it goes in.</p>
+    <p>the sun, the sheets and every bounce of light are written in <a href="https://blood-lang.org">Blood <span aria-hidden="true">↗</span></a>, with the engine <a href="https://github.com/jonathanperis/fletch">Fletch <span aria-hidden="true">↗</span></a>.</p>
     <p><a href="https://github.com/Zetta360/sunreel/blob/main/CONTRIBUTING.md">how to contribute ↗</a> · <a href="https://github.com/Zetta360/sunreel/issues/new">tell us something ↗</a></p>
   </div>
 </section>
@@ -240,7 +209,7 @@ SUN</textarea>
   <div class="bar"><h2>your window</h2><button type="button" popovertarget="place" popovertargetaction="hide">close</button></div>
   <label>city <select id="city"></select></label>
   <div class="two"><label>latitude <input id="lat" type="number" min="-70" max="70" step="0.01"></label><label>longitude <input id="lon" type="number" min="-180" max="180" step="0.01"></label></div>
-  <label>day <input id="date" type="date"></label>
+  <label>day <input id="date" type="date" min="1950-01-01" max="2099-12-31"></label>
   <label>it looks <b id="way"></b> <input id="facing" type="range" min="0" max="355" step="5"></label>
   <label>first picture at <input id="first" type="time"></label>
   <button id="auto" type="button">find the best time</button>

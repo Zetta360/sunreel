@@ -60,7 +60,8 @@ export function sunTimes(day, place) {
   const light = rise === null && set === null ? (bare(noon).height > EDGE ? DAY : 0) : rise !== null && set !== null && set < rise ? DAY - (rise - set) : (set ?? to) - (rise ?? from);
   return { nightEnds: at(nightEnds), dawn: at(dawn), rise: at(rise), goldEnds: at(goldEnds), noon: at(noon), goldStarts: at(goldStarts), set: at(set), dusk: at(dusk), nightStarts: at(nightStarts), highest: sunAt(new Date(noon), place).height, daylight: light / 3600000 };
 }
-export function sunWhen({ from, hours = 24, height, azimuth } = {}, place) {
+export function sunWhen(options, place) {
+  const { from, hours = 24, height, azimuth } = options ?? {};
   latLon(place); moment(from, "from"); number(hours, "hours", 0, 8784);
   if ((height === undefined) === (azimuth === undefined)) throw new TypeError("sunreel: give either a height or an azimuth");
   if (azimuth === undefined) number(height, "height", -90, 90); else number(azimuth, "azimuth", 0, 360);
@@ -99,7 +100,8 @@ function around(skyline, houses) {
   });
   return [(azimuth) => sides[Math.floor(azimuth) % 360].reduce((most, { from, to, high }) => (azimuth >= from && azimuth <= to ? Math.max(most, high(azimuth)) : most), 0), top];
 }
-export function sunReaches({ from, hours = 24, facing, tilt, skyline = [], houses = [] } = {}, place) {
+export function sunReaches(options, place) {
+  const { from, hours = 24, facing, tilt, skyline = [], houses = [] } = options ?? {};
   latLon(place); moment(from, "from"); number(hours, "hours", 0, 8784);
   const open = facing === undefined && tilt === undefined, [roof, top] = around(skyline, houses), date = new Date(0), end = Math.min(+from + hours * 3600000, LAST);
   if (!open) sunOn({ height: 0, azimuth: 0 }, { facing, tilt });
@@ -131,7 +133,8 @@ export function sunReaches({ from, hours = 24, facing, tilt, skyline = [], house
   if (on && end > start) stop(end);
   return { hours: sum / 3600000, times };
 }
-export function sunOn(sun, { facing, tilt = 90 } = {}) {
+export function sunOn(sun, surface) {
+  const { facing, tilt = 90 } = surface ?? {};
   number(facing, "facing", 0, 360); number(tilt, "tilt", 0, 180);
   const h = number(sun?.height, "sun.height", -90, 91) * RAD, turn = (number(sun.azimuth, "sun.azimuth", 0, 360) - facing) * RAD, t = tilt * RAD;
   const straight = Math.sin(h) * Math.cos(t) + Math.cos(h) * Math.sin(t) * Math.cos(turn), front = Math.cos(h) * Math.cos(turn);
